@@ -256,7 +256,7 @@ async def test_unassigned_shifts_keep_their_tasks_and_sleepover():
         scheduled_end="2026-10-06T08:00:00+10:30", selected_task_ids=["task-a"],
         is_sleepover=True, sleepover_start="2026-10-05T22:00:00+10:30", sleepover_end="2026-10-06T06:00:00+10:30",
     )
-    with patch.object(coordinator, "_require_coordinator", return_value=ORG), \
+    with patch.object(coordinator, "_require_scheduler", return_value=ORG), \
          patch.object(coordinator, "get_supabase_admin", return_value=supabase), \
          patch.object(coordinator, "_ensure_participant_active_plan", new=AsyncMock()), \
          patch.object(coordinator, "_resolve_care_coordinator_id", return_value=None), \
@@ -300,7 +300,7 @@ async def test_bulk_and_recurring_shifts_get_tasks_one_at_a_time():
         participant_id=PARTICIPANT, days_of_week=[0, 2], start_time="09:00", end_time="12:00",
         start_date="2026-10-05", weeks=2, selected_task_ids=["task-a"],
     )
-    with patch.object(coordinator, "_require_coordinator", return_value=ORG), \
+    with patch.object(coordinator, "_require_scheduler", return_value=ORG), \
          patch.object(coordinator, "get_supabase_admin", return_value=supabase), \
          patch.object(coordinator, "_resolve_care_coordinator_id", return_value=None), \
          patch.object(coordinator, "participant_timezone", return_value=ADELAIDE), \

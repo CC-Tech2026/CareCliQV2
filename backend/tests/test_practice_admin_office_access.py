@@ -75,6 +75,29 @@ EXPECTED_WORK_ROUTES = {
     "/api/service-agreements/{agreement_id}/document",
     "/api/participants/{participant_id}/billing-periods",
     "/api/participants/{participant_id}/billing-periods/current",
+    # Scheduling
+    "/api/assignments",
+    "/api/assignments/my-participants",
+    "/api/assignments/workers",
+    "/api/assignments/{assignment_id}",
+    "/api/coordinator/available-workers",
+    "/api/coordinator/shift-series",
+    "/api/coordinator/shift-series/{series_id}",
+    "/api/coordinator/shift-series/{series_id}/end",
+    "/api/coordinator/shifts",
+    "/api/coordinator/shifts/bulk",
+    "/api/coordinator/shifts/overdue-unassigned",
+    "/api/coordinator/shifts/unassigned",
+    "/api/coordinator/shifts/{shift_id}/assign",
+    "/api/coordinator/shifts/{shift_id}/cancel",
+    "/api/coordinator/shifts/{shift_id}/offer",
+    "/api/coordinator/shifts/{shift_id}/reassign",
+    "/api/coordinator/shifts/{shift_id}/schedule",
+    "/api/coordinator/shifts/{shift_id}/unassign",
+    "/api/coordinator/workers/availability",
+    "/api/coordinator/workers/{worker_id}/availability",
+    "/api/coordinator/workers/{worker_id}/clients",
+    "/api/coordinator/workers/{worker_id}/conflicts",
 }
 
 
@@ -96,6 +119,16 @@ def test_only_reviewed_routes_open_to_practice_admin():
     "/api/invitations/create",
     "/api/organization/practice-admin",
     "/api/participants/x-1/documents",
+    "/api/coordinator/team",
+    "/api/coordinator/shifts/x-1/briefing",
+    "/api/coordinator/shifts/x-1/detail",
+    "/api/coordinator/shifts/x-1/pay-preview",
+    "/api/coordinator/shifts/pay-estimate",
+    "/api/coordinator/shifts/live",
+    "/api/coordinator/pay-ledger/x-1",
+    "/api/coordinator/flagged-sessions",
+    "/api/coordinator/workers/x-1/shift-history",
+    "/api/coordinator/rp-flags",
 ])
 def test_clinical_and_director_paths_stay_closed_even_with_switch_on(path):
     with _switch(True):
@@ -254,6 +287,65 @@ def test_billing_gate():
         api.participant_service, "get_participant_for_office", new=AsyncMock(return_value={"id": "p-1"})
     ):
         assert _run(api._require_coordinator_participant("p-1", PADMIN)) == {"id": "p-1"}
+
+
+# ── Scheduling ───────────────────────────────────────────────────────────
+
+
+def test_scheduler_gate():
+    from backend.app.api import coordinator as api
+
+    with _switch(True):
+        for user in (PADMIN, COORD, MD):
+            assert api._require_scheduler(user) == ORG_A
+        with pytest.raises(HTTPException):
+            api._require_scheduler(WORKER)
+        # Everything else in coordinator.py stays coordinator/director only.
+        with pytest.raises(HTTPException):
+            api._require_coordinator(PADMIN)
+        with pytest.raises(HTTPException):
+            api._require_org_read(PADMIN)
+    with _switch(False):
+        with pytest.raises(HTTPException):
+            api._require_scheduler(PADMIN)
+
+
+def test_staff_personal_details_hidden_from_practice_admin():
+    from backend.app.api import coordinator as api
+
+    worker = {"id": "w-1", "full_name": "W", "phone": "1", "email": "e",
+              "address": "a", "date_of_birth": "d", "emergency_contact": "x", "suburb": "s"}
+    with _switch(True):
+        shown = api._staff_for_viewer(worker, PADMIN)
+        assert not set(api._STAFF_PRIVATE_FIELDS) & set(shown)
+        assert shown["phone"] == "1" and shown["full_name"] == "W"
+        assert api._staff_for_viewer(worker, COORD) == worker
+
+
+def test_allocations_open_to_practice_admin_and_org_checked():
+    from backend.app.api import assignments as api
+
+    with _switch(True):
+        api._require_coordinator(PADMIN)
+        with pytest.raises(HTTPException):
+            api._require_coordinator(WORKER)
+
+    empty = MagicMock()
+    empty.select.return_value = empty
+    empty.eq.return_value = empty
+    empty.limit.return_value = empty
+    empty.execute.return_value = MagicMock(data=[])
+    client = MagicMock()
+    client.table.return_value = empty
+    with pytest.raises(HTTPException) as exc:
+        api._require_same_org(client, ORG_A, "p-other-org", "w-1")
+    assert exc.value.status_code == 404
+
+
+def test_shift_series_uses_the_scheduler_gate():
+    from backend.app.api import shift_series
+
+    assert shift_series._require_scheduler.__name__ == "_require_scheduler"
 
 
 # ── Invitations and settings ─────────────────────────────────────────────

@@ -18,7 +18,7 @@ from ..core.access import get_user_id
 from ..core.security import get_current_user
 from ..services import shift_series_service as series_service
 from ..services.supabase_client import get_supabase_admin
-from .coordinator import _require_coordinator, _require_org_read
+from .coordinator import _require_scheduler
 
 router = APIRouter(prefix="/coordinator/shift-series", tags=["coordinator"])
 
@@ -65,7 +65,7 @@ async def list_series(
     include_ended: bool = Query(default=False),
     current_user: dict = Depends(get_current_user),
 ):
-    org_id = _require_org_read(current_user)
+    org_id = _require_scheduler(current_user)
     return series_service.list_series(
         get_supabase_admin(), org_id, participant_id=participant_id, include_ended=include_ended,
     )
@@ -73,7 +73,7 @@ async def list_series(
 
 @router.post("", status_code=201)
 async def create_series(body: SeriesBody, current_user: dict = Depends(get_current_user)):
-    org_id = _require_coordinator(current_user)
+    org_id = _require_scheduler(current_user)
     try:
         return await series_service.create_series(
             get_supabase_admin(), org_id, get_user_id(current_user), body.model_dump(mode="json"),
@@ -84,7 +84,7 @@ async def create_series(body: SeriesBody, current_user: dict = Depends(get_curre
 
 @router.patch("/{series_id}")
 async def change_series(series_id: str, body: SeriesChangeBody, current_user: dict = Depends(get_current_user)):
-    org_id = _require_coordinator(current_user)
+    org_id = _require_scheduler(current_user)
     # Only what was sent changes; worker_id sent as null means "open shifts".
     changes = body.model_dump(mode="json", exclude_unset=True)
     changes.pop("from_date", None)
@@ -98,7 +98,7 @@ async def change_series(series_id: str, body: SeriesChangeBody, current_user: di
 
 @router.post("/{series_id}/end")
 async def end_series(series_id: str, body: SeriesEndBody, current_user: dict = Depends(get_current_user)):
-    org_id = _require_coordinator(current_user)
+    org_id = _require_scheduler(current_user)
     try:
         return await series_service.end_series(get_supabase_admin(), org_id, series_id, body.from_date)
     except series_service.SeriesError as exc:

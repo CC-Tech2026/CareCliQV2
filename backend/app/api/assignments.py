@@ -14,7 +14,7 @@ Endpoints:
 from fastapi import APIRouter, Depends, HTTPException, Query
 from typing import Optional
 from pydantic import BaseModel
-from ..core.access import has_org_wide_access
+from ..core.access import can_schedule, practice_admin_active
 from ..core.security import get_current_user, get_optional_user
 from ..services.supabase_client import get_supabase_admin
 from ..services import migration_state as _ms
@@ -37,11 +37,29 @@ class AssignmentCreate(BaseModel):
 
 
 def _require_coordinator(user: dict) -> None:
-    if not has_org_wide_access(user):
+    """Coordinators, the director, and the practice coordinator
+    (practice_admin) where switched on: allocations are scheduling."""
+    if not can_schedule(user):
         raise HTTPException(
             status_code=403,
             detail="Only support coordinators and managing directors can manage participant assignments.",
         )
+
+
+def _require_same_org(supabase, org_id: Optional[str], participant_id: str, worker_id: str) -> None:
+    """Both the participant and the worker belong to the caller's organisation."""
+    if not org_id:
+        raise HTTPException(status_code=403, detail="Organization membership required.")
+    participant = (
+        supabase.table("participants").select("id").eq("id", participant_id)
+        .eq("organization_id", org_id).limit(1).execute().data
+    )
+    worker = (
+        supabase.table("users").select("id").eq("id", worker_id)
+        .eq("organization_id", org_id).limit(1).execute().data
+    )
+    if not participant or not worker:
+        raise HTTPException(status_code=404, detail="Participant or worker not found.")
 
 
 def _worker_membership_profiles(org_id: Optional[str]) -> list[dict]:
@@ -178,7 +196,7 @@ async def list_assignments(
     supabase = get_supabase_admin()
     org_id = user.get("organization_id")
     uid    = user.get("sub")
-    org_wide = has_org_wide_access(user)
+    org_wide = can_schedule(user)
 
     try:
         q = supabase.table(TABLE).select("*").eq("is_active", "true")
@@ -230,6 +248,8 @@ async def create_assignment(body: AssignmentCreate, user: dict = Depends(get_cur
     role_type = body.role_type if body.role_type in _VALID_ROLE_TYPES else "support_worker"
     supabase  = get_supabase_admin()
     org_id    = user.get("organization_id")
+    if practice_admin_active(user):
+        _require_same_org(supabase, org_id, body.participant_id, body.worker_user_id)
 
     payload: dict = {
         "patient_id":     body.participant_id,
@@ -290,6 +310,9 @@ async def delete_assignment(assignment_id: str, user: dict = Depends(get_current
     _require_coordinator(user)
     supabase = get_supabase_admin()
     try:
-        supabase.table(TABLE).update({"is_active": False}).eq("id", assignment_id).execute()
+        query = supabase.table(TABLE).update({"is_active": False}).eq("id", assignment_id)
+        if practice_admin_active(user):
+            query = query.eq("organization_id", user.get("organization_id"))
+        query.execute()
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))

@@ -14,7 +14,7 @@ from postgrest.exceptions import APIError
 logger = logging.getLogger(__name__)
 
 from ..core.errors import internal_error_detail
-from ..core.access import PARTICIPANT_ROLES, get_user_id, get_user_organization_id, is_coordinator_role, is_managing_director, get_coordinator_team_ids, has_org_wide_access, has_active_grant
+from ..core.access import PARTICIPANT_ROLES, get_user_id, get_user_organization_id, is_coordinator_role, is_managing_director, get_coordinator_team_ids, has_org_wide_access, has_active_grant, can_schedule, practice_admin_active
 from ..core.config import settings
 from ..core.security import get_current_user
 from ..core.timezone import parse_shift_datetime, participant_timezone, request_timezone
@@ -100,6 +100,33 @@ def _require_coordinator(user: dict) -> str:
     if not org_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Organization membership required.")
     return org_id
+
+
+# Scheduling: the roster, booking and reassigning shifts, availability and
+# who is allocated to whom. Coordinators and the director as before, plus the
+# practice coordinator (practice_admin) organisation-wide where the practice
+# has switched the role on (docs/roles/practice_admin_plan.md). Nothing here
+# returns notes, briefings or clinical fields.
+def _require_scheduler(user: dict) -> str:
+    if not can_schedule(user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Coordinator or managing director access required.")
+    org_id = get_user_organization_id(user)
+    if not org_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Organization membership required.")
+    return org_id
+
+
+# A practice coordinator books staff but doesn't get their personal details.
+_STAFF_PRIVATE_FIELDS = (
+    "address", "suburb", "emergency_contact", "date_of_birth",
+    "employment_type", "classification_id", "last_login",
+)
+
+
+def _staff_for_viewer(worker: dict, user: dict) -> dict:
+    if not practice_admin_active(user):
+        return worker
+    return {k: v for k, v in worker.items() if k not in _STAFF_PRIVATE_FIELDS}
 
 
 # Same check as _require_coordinator; kept as its own name for the read and
@@ -1465,7 +1492,7 @@ async def update_shift_schedule(
     current_user: dict = Depends(get_current_user),
 ):
     """Reschedule a shift and notify the assigned worker."""
-    org_id = _require_coordinator(current_user)
+    org_id = _require_scheduler(current_user)
     if not body.scheduled_start and not body.scheduled_end:
         raise HTTPException(status_code=422, detail="Provide scheduled_start and/or scheduled_end.")
 
@@ -1543,7 +1570,7 @@ async def cancel_shift(
     current_user: dict = Depends(get_current_user),
 ):
     """Cancel a shift and notify the assigned worker (CARECLIQV2-261)."""
-    org_id = _require_coordinator(current_user)
+    org_id = _require_scheduler(current_user)
     shift = shift_service.get_shift_by_id(shift_id)
     if not shift or str(shift.get("organization_id") or "") != org_id:
         raise HTTPException(status_code=404, detail="Shift not found.")
@@ -1656,7 +1683,7 @@ async def coordinator_shifts(
     Read-only — coordinators and MD both get org-wide read access here (MD's
     Master Schedule view), same pattern as /workers/pipeline. Shift mutation
     endpoints (assign/create/bulk) stay coordinator-only."""
-    if not has_org_wide_access(current_user):
+    if not can_schedule(current_user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Coordinator or managing director access required.")
     org_id = get_user_organization_id(current_user)
     if not org_id:
@@ -2079,7 +2106,7 @@ async def assign_shift(
     - Checks worker credentials (warns if expired/missing, blocks if all invalid)
     - Creates shift record with assigned worker
     """
-    org_id = _require_coordinator(current_user)
+    org_id = _require_scheduler(current_user)
     supabase = get_supabase_admin()
     
     # Validate required fields
@@ -2278,7 +2305,7 @@ async def assign_shift(
 
 @router.get("/workers/{worker_id}/clients")
 async def get_worker_clients(worker_id: str, current_user: dict = Depends(get_current_user)):
-    org_id = _require_org_read(current_user)
+    org_id = _require_scheduler(current_user)
     supabase = get_supabase_admin()
     try:
         allocs = supabase.table("practitioner_allocations").select("patient_id, allocated_role").eq("user_id", worker_id).execute()
@@ -2920,7 +2947,7 @@ async def get_worker_conflicts(
     Also checks skill matching if participant_id is provided.
     Returns availability_status: 'available' | 'warning' | 'unavailable'.
     """
-    org_id = _require_org_read(current_user)
+    org_id = _require_scheduler(current_user)
     supabase = get_supabase_admin()
 
     s_dt = _parse_dt(shift_start)
@@ -2964,7 +2991,7 @@ async def get_available_workers(
     Returns workers sorted by: available → warning → unavailable, then (Phase 2)
     by match score with the given participant, then preferred-availability, then name.
     """
-    org_id = _require_coordinator(current_user)
+    org_id = _require_scheduler(current_user)
     supabase = get_supabase_admin()
 
     s_dt = _parse_dt(shift_start)
@@ -3009,7 +3036,7 @@ async def get_available_workers(
         soft = any(i["severity"] in ("warning", "info") for i in all_issues)
         status = "unavailable" if hard else ("warning" if soft else "available")
         results.append({
-            **worker,
+            **_staff_for_viewer(worker, current_user),
             "availability_status": status,
             "conflicts": conflicts,
             "skill_warnings": skill_warnings,
@@ -3061,7 +3088,7 @@ async def assign_existing_shift(
     Returns 409 with conflict list if conflicts exist and confirm_conflicts=False.
     Returns 200 with updated shift + any conflicts on success.
     """
-    org_id = _require_org_read(current_user)
+    org_id = _require_scheduler(current_user)
     supabase = get_supabase_admin()
 
     # Fetch shift
@@ -3208,7 +3235,7 @@ async def unassign_existing_shift(
     current_user: dict = Depends(get_current_user),
 ):
     """Remove the assigned worker from a shift, returning it to 'unassigned' status."""
-    org_id = _require_org_read(current_user)
+    org_id = _require_scheduler(current_user)
     supabase = get_supabase_admin()
 
     shift = shift_service.get_shift_by_id(shift_id)
@@ -3556,7 +3583,7 @@ async def send_shift_offer(
     must accept before the shift is assigned. `candidate_queue` is the rest
     of the ranked suggestion list (already computed client-side via
     get_available_workers), tried in order on decline or timeout."""
-    org_id = _require_coordinator(current_user)
+    org_id = _require_scheduler(current_user)
     try:
         offer = await shift_offer_service.send_offer(
             shift_id=shift_id,
@@ -3584,7 +3611,7 @@ async def reassign_shift(
     current_user: dict = Depends(get_current_user),
 ):
     """Reassign a shift to a different worker. Same conflict checks as assign."""
-    org_id = _require_org_read(current_user)
+    org_id = _require_scheduler(current_user)
     supabase = get_supabase_admin()
 
     shift = shift_service.get_shift_by_id(shift_id)
@@ -3631,7 +3658,7 @@ async def bulk_create_shifts(
 
     Returns a summary with created shifts and per-shift conflict info.
     """
-    org_id = _require_coordinator(current_user)
+    org_id = _require_scheduler(current_user)
     supabase = get_supabase_admin()
 
     if not body.days_of_week:
@@ -3840,7 +3867,7 @@ async def create_unassigned_shift(
     current_user: dict = Depends(get_current_user),
 ):
     """Create a shift without an assigned worker (status = 'unassigned')."""
-    org_id = _require_coordinator(current_user)
+    org_id = _require_scheduler(current_user)
     supabase = get_supabase_admin()
 
     p_resp = (
@@ -3940,7 +3967,7 @@ async def get_overdue_unassigned_shifts(current_user: dict = Depends(get_current
     that module's docstring), so this list also doubles as the warning window
     before that safety net kicks in.
     """
-    org_id = _require_org_read(current_user)
+    org_id = _require_scheduler(current_user)
     supabase = get_supabase_admin()
     now_iso = datetime.now(timezone.utc).isoformat()
 
@@ -4085,7 +4112,7 @@ async def get_team_availability(current_user: dict = Depends(get_current_user)):
     """Availability and blackout dates for the whole staff in one go, for the
     roster, instead of one request per worker (slow with 50 to 100+ staff).
     Workers with nothing saved get the same defaults as the single lookup."""
-    org_id = _require_org_read(current_user)
+    org_id = _require_scheduler(current_user)
     supabase = get_supabase_admin()
     ids = sorted(_org_staff_ids(org_id))
     availability: dict[str, dict] = {}
@@ -4121,7 +4148,7 @@ async def get_worker_availability(
     current_user: dict = Depends(get_current_user),
 ):
     """Get availability settings and blackout dates for a worker."""
-    org_id = _require_org_read(current_user)
+    org_id = _require_scheduler(current_user)
     _require_worker_in_org(worker_id, org_id)
     supabase = get_supabase_admin()
     try:

@@ -8,7 +8,10 @@ Status: step 1 approved 2026-11-30 and built on branch `feat/roles-step1-admin-c
 - **Participant lookup for office work:** `participant_service.get_participant_for_office`, org match only, for server-side checks; never returned to the caller.
 - **Invitations and role change** offer `practice_admin` only while the switch is on (read uncached).
 - **Settings endpoint** `GET/PUT /api/organization/practice-admin` (switch and role names; managing director changes them; clears the cache).
-Next in step 3: scheduling, the participant admin projection, due dates, the clinical grant, invoicing (needs open decisions 1, 2 and 4). Written 2026-11-28 from a read of `develop` at 727eb484.
+- **Scheduling (step 3 part 2, 2026-12-01), organisation-wide:** `coordinator.py` `_require_scheduler` on the shift list, create, bulk, unassigned, schedule, cancel, assign, unassign, offer, reassign, overdue-unassigned, available workers, conflicts, a worker's clients and availability (read); `shift_series.py` (recurring shifts); `assignments.py` (who is allocated to whom; add and remove check the participant, worker and allocation are in the caller's organisation). Available workers come without home address, date of birth, emergency contact or employment details. Still coordinator/director only: the team page (`/coordinator/team`, staff profiles), shift briefings, shift detail and messages, live shifts, pay previews and ledgers, setting a worker's availability, call-outs, sleepovers.
+- Pre-existing, not changed for other roles: `DELETE /assignments/{id}` and `POST /assignments` don't check the organisation for coordinators and directors (an id from another organisation would be acted on). Worth fixing separately.
+
+Next in step 3: the participant admin projection, due dates, the clinical grant, invoicing (needs open decisions 1, 2 and 4). Written 2026-11-28 from a read of `develop` at 727eb484.
 Source brief: "CareCliQ: Practice Coordinator Role for PBS Practices" design note.
 
 ---

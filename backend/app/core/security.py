@@ -57,6 +57,15 @@ PRACTICE_ADMIN_WORK_PATHS = tuple(re.compile(p) for p in (
     r"^/api/service-agreements/",
     r"^/api/participants/[^/]+/service-agreements(/|$)",
     r"^/api/participants/[^/]+/billing-periods(/|$)",
+    # Scheduling (coordinator.py _require_scheduler, shift_series.py, assignments.py).
+    r"^/api/coordinator/shifts$",
+    r"^/api/coordinator/shifts/(bulk|unassigned|overdue-unassigned)$",
+    r"^/api/coordinator/shifts/[^/]+/(schedule|cancel|assign|unassign|offer|reassign)$",
+    r"^/api/coordinator/shift-series(/|$)",
+    r"^/api/coordinator/available-workers$",
+    r"^/api/coordinator/workers/availability$",
+    r"^/api/coordinator/workers/[^/]+/(availability|conflicts|clients)$",
+    r"^/api/assignments(/|$)",
 ))
 
 
