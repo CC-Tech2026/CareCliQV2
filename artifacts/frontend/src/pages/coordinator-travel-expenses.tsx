@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Bus, Car, Check, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Label } from "@/components/ui/label";
 import { EmptyState, PageHeader, Section, SkeletonBlocks, outlineClass } from "@/components/layout/PageKit";
 import { Textarea } from "@/components/ui/textarea";
@@ -101,38 +102,45 @@ export default function CoordinatorTravelExpenses() {
         eyebrow={translate("coordinator.travel.eyebrow")}
         title={translate("coordinator.travel.title")}
         description={translate("coordinator.travel.subtitle")}
+        actions={
+          // The rate is set once in a while: it sits behind its own button
+          // rather than taking a section above the claims.
+          <Popover>
+            <PopoverTrigger asChild>
+              <button type="button" className={outlineClass}>
+                <Car size={15} /> {translate("coordinator.travel.mileageRate")}
+                {settings?.rate_display ? <span className="font-normal text-cc-muted">· {settings.rate_display}</span> : null}
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-64 space-y-2 p-4">
+      <div className="w-full">
+        <Label htmlFor="mileage-rate" className="text-xs text-cc-muted">
+          {translate("coordinator.travel.newRate")}
+        </Label>
+        <Input
+          id="mileage-rate"
+          type="number"
+          min={0}
+          step={0.01}
+          placeholder="0.88"
+          value={rateDraft}
+          onChange={(e) => setRateDraft(e.target.value)}
+          className="mt-1 h-10 md:h-8 rounded-full px-4"
+        />
+      </div>
+      <button
+        type="button"
+        className={outlineClass}
+        disabled={rateMut.isPending}
+        onClick={() => rateMut.mutate()}
+      >
+        {rateMut.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : translate("coordinator.travel.updateRate")}
+      </button>
+            </PopoverContent>
+          </Popover>
+        }
       />
 
-      <Section
-        title={translate("coordinator.travel.mileageRate")}
-        description={settings?.rate_display}
-      >
-        <div className="flex w-full flex-wrap items-end gap-2 rounded-2xl border border-cc-border bg-cc-surface p-4 sm:w-fit sm:p-5">
-          <div className="w-full sm:w-48">
-            <Label htmlFor="mileage-rate" className="text-xs text-cc-muted">
-              {translate("coordinator.travel.newRate")}
-            </Label>
-            <Input
-              id="mileage-rate"
-              type="number"
-              min={0}
-              step={0.01}
-              placeholder="0.88"
-              value={rateDraft}
-              onChange={(e) => setRateDraft(e.target.value)}
-              className="mt-1 h-10 md:h-8 rounded-full px-4"
-            />
-          </div>
-          <button
-            type="button"
-            className={outlineClass}
-            disabled={rateMut.isPending}
-            onClick={() => rateMut.mutate()}
-          >
-            {rateMut.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : translate("coordinator.travel.updateRate")}
-          </button>
-        </div>
-      </Section>
 
       <Section title={translateParams("coordinator.travel.pendingSubmissions", { count: String(submissions.length) })}>
         {isLoading ? (
