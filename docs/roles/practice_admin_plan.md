@@ -1,6 +1,6 @@
 # practice_admin role: mapping and plan
 
-Status: step 1 approved 2026-11-30 and built on branch `feat/roles-step1-admin-cleanup` (tests: `backend/tests/test_role_cleanup_step1.py`), including removal of `allied_health` (migration 277). Steps 2 onward not started. Written 2026-11-28 from a read of `develop` at 727eb484.
+Status: step 1 approved 2026-11-30 and built on branch `feat/roles-step1-admin-cleanup` (tests: `backend/tests/test_role_cleanup_step1.py`), including removal of `allied_health` (migration 277); on develop. Step 2 built 2026-11-30 on `feat/practice-admin-foundation` (migration 278, `access.py` helpers, `services/practice_admin_settings.py`, tests in `backend/tests/test_practice_admin_foundation.py`). Steps 3 onward not started. Written 2026-11-28 from a read of `develop` at 727eb484.
 Source brief: "CareCliQ: Practice Coordinator Role for PBS Practices" design note.
 
 ---
@@ -281,8 +281,8 @@ Item 1 must be accepted before step 1 ships.
 ## 7. Order of work
 
 1. **Step 1 alone:** `admin` cleanup, privacy alert fix, `allied_health` legacy comment, tests. Deploy to dev and monitor for a few days.
-2. Migration 278 or the next free number (roles, labels, switch), `access.py` helpers, and `VALID_ROLES`, with the regression equality test.
-3. Backend endpoints, one area per PR: intake, then service agreements, then billing, then scheduling, then the participant admin projection, then due dates, then the clinical grant.
+2. **Done:** migration 278 (role allowed, `practice_admin_enabled` switch off by default, `role_labels`), `access.py` helpers (`is_practice_admin`, `practice_admin_active`, `can_manage_intake`, `can_schedule`, `can_manage_billing`, `can_view_compliance_dates`, `can_view_clinical`), `VALID_ROLES`, and the regression equality test. Nothing is wired to endpoints yet and nobody can be given the role.
+3. Backend endpoints, one area per PR: intake, then service agreements, then billing, then scheduling, then the participant admin projection, then due dates, then the clinical grant. First, audit every endpoint that only rejects `support_worker` at the door (for example `sessions.py` compliance report, `compliance.py` report, `notification_reply_service`) and make sure a `practice_admin` is denied there, not treated as office staff. Invitations and role changes offer `practice_admin` only when the org switch is on, and switching it on or off calls `practice_admin_settings.forget()`.
 4. RLS policies for admin tables, plus `TestPracticeAdminIsolation`.
 5. `participant_contacts`.
 6. Frontend: `UserRole`, `ROLE_LABEL_KEYS`, a `PRACTICE_ADMIN_ROLES` group, routes, nav, labels. Backend is deployed first.

@@ -22,7 +22,16 @@ SUPER_ADMIN_ROLES = {"super_admin"}
 # portal request is checked against an active participant_portal_access row
 # (participant_portal_access_service.assert_active_access).
 PARTICIPANT_ROLES = {"participant"}
-VALID_ROLES = COORDINATOR_ROLES | SCOPED_ROLES | EXECUTIVE_ROLES | SUPER_ADMIN_ROLES | PARTICIPANT_ROLES
+# Office staff in a PBS practice (docs/roles/practice_admin_plan.md): intake,
+# scheduling, billing and compliance dates, never clinical content. Deliberately
+# NOT in COORDINATOR_ROLES or has_org_wide_access(), which open clinical
+# records. Only active while the organisation's switch is on
+# (organizations.practice_admin_enabled); use the can_* helpers below.
+PRACTICE_ADMIN_ROLES = {"practice_admin"}
+VALID_ROLES = (
+    COORDINATOR_ROLES | SCOPED_ROLES | EXECUTIVE_ROLES | SUPER_ADMIN_ROLES | PARTICIPANT_ROLES
+    | PRACTICE_ADMIN_ROLES
+)
 
 SUPPORT_WORKER_PARTICIPANT_FIELDS = (
     "assigned_worker_id",
@@ -128,6 +137,52 @@ def is_super_admin(user: Optional[dict]) -> bool:
 
 def is_participant(user: Optional[dict]) -> bool:
     return get_user_role(user) == "participant"
+
+
+def is_practice_admin(user: Optional[dict]) -> bool:
+    return get_user_role(user) in PRACTICE_ADMIN_ROLES
+
+
+def practice_admin_active(user: Optional[dict]) -> bool:
+    """A practice_admin whose organisation has the role switched on."""
+    if not is_practice_admin(user):
+        return False
+    from ..services import practice_admin_settings
+
+    return practice_admin_settings.is_enabled(get_user_organization_id(user))
+
+
+# Office areas a practice_admin shares with coordinators and directors. For
+# every other role each of these equals has_org_wide_access(), so moving an
+# endpoint onto one changes nothing for existing users (pinned by
+# test_practice_admin_foundation.py).
+def can_manage_intake(user: Optional[dict]) -> bool:
+    """Referrals, intake and service agreements."""
+    return has_org_wide_access(user) or practice_admin_active(user)
+
+
+def can_schedule(user: Optional[dict]) -> bool:
+    """Booking practitioner sessions and shifts."""
+    return has_org_wide_access(user) or practice_admin_active(user)
+
+
+def can_manage_billing(user: Optional[dict]) -> bool:
+    """Invoicing, billing periods and NDIS plan details."""
+    return has_org_wide_access(user) or practice_admin_active(user)
+
+
+def can_view_compliance_dates(user: Optional[dict]) -> bool:
+    """BSP and assessment due dates and their reminders, never the content."""
+    return has_org_wide_access(user) or practice_admin_active(user)
+
+
+def can_view_clinical(user: Optional[dict], supabase) -> bool:
+    """Session notes, transcripts, assessments and clinical documents (read).
+    A practice_admin needs a live "clinical_view" grant from the managing
+    director. Restrictive-practice detail is never covered by this."""
+    if has_org_wide_access(user):
+        return True
+    return practice_admin_active(user) and has_active_grant(user, "clinical_view", supabase)
 
 
 def record_belongs_to_user_org(row: dict, user: Optional[dict]) -> bool:
