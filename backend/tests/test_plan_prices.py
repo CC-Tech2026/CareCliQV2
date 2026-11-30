@@ -92,3 +92,15 @@ def test_change_plan_without_live_subscription_falls_back_to_checkout():
 def test_change_plan_without_customer_falls_back_to_checkout():
     with patch.object(service, "get_supabase_admin", return_value=_org_db(customer_id=None)):
         assert service.change_plan(organization_id="org-1", plan_tier="medium") is False
+
+
+def test_signup_plans_lists_quill_allowance_for_every_plan():
+    import asyncio
+    from backend.app.api import platform_billing as api
+
+    with patch.object(api.stripe_service, "get_plan_prices", return_value=[]):
+        body = asyncio.run(api.get_signup_plans())
+    assert set(body["quill"]) == {"small", "medium", "large", "enterprise"}
+    assert body["quill"]["small"] == {"person_credits": 1000, "org_credits": 8000}
+    assert body["quill"]["large"]["org_credits"] == 35000
+    assert body["quill_pack"] == {"credits": 1500, "price": 5.0}
