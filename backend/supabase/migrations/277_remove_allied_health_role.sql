@@ -35,7 +35,7 @@ BEGIN
     SELECT count(*) INTO n_account FROM public.users WHERE account_type = 'allied_health';
     IF n_users + n_members + n_invites + n_account > 0 THEN
         RAISE EXCEPTION
-            'allied_health is still in use (users.role: %, organization_members: %, invitations: %, users.account_type: %). Move or remove these rows, then rerun 276.',
+            'allied_health is still in use (users.role: %, organization_members: %, invitations: %, users.account_type: %). Move or remove these rows, then rerun 277.',
             n_users, n_members, n_invites, n_account;
     END IF;
 END $$;

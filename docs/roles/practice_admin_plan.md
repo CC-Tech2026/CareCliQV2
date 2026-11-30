@@ -1,6 +1,6 @@
 # practice_admin role: mapping and plan
 
-Status: step 1 approved 2026-11-30 and built on branch `feat/roles-step1-admin-cleanup` (tests: `backend/tests/test_role_cleanup_step1.py`), including removal of `allied_health` (migration 276). Steps 2 onward not started. Written 2026-11-28 from a read of `develop` at 727eb484.
+Status: step 1 approved 2026-11-30 and built on branch `feat/roles-step1-admin-cleanup` (tests: `backend/tests/test_role_cleanup_step1.py`), including removal of `allied_health` (migration 277). Steps 2 onward not started. Written 2026-11-28 from a read of `develop` at 727eb484.
 Source brief: "CareCliQ: Practice Coordinator Role for PBS Practices" design note.
 
 ---
@@ -93,7 +93,7 @@ Other `allied_health` strings are **not** the user role and stay as they are: sh
 
 **Decision (2026-11-30): `allied_health` is removed. CareCliQ serves PBS practices only.**
 - Code: dropped from portal and staff role labels, from the allocation types the API accepts, and from docstrings and tests.
-- Database: migration 276 removes it from `users.role`, `users.account_type`, `organization_members.role` and `invitations.role`. It stops without changing anything if any row still holds it.
+- Database: migration 277 removes it from `users.role`, `users.account_type`, `organization_members.role` and `invitations.role`. It stops without changing anything if any row still holds it.
 - Legacy seeds (041/042, `seed_org2*.py`): the demo practitioners Daniel Hart and Priya Sharma are now support coordinators.
 - Kept on purpose: the `allied_health_id` columns (no dropped columns), the unreachable branch in the 006 RLS functions, reading old `allied_health` allocation rows (so nobody loses access), and the "Allied health session" shift type (not a role).
 - Behaviour Support Practitioners: see open decision 7.
@@ -163,7 +163,7 @@ Existing call sites keep their current helper. Coordinator and MD results from t
 
 ### 3.4 Migration (additive only)
 
-Next free number at time of writing is **277** (275 was taken by pricing, 276 removes allied_health). Recheck before writing it, because other worktrees use numbers too.
+Next free number at time of writing is **278** (275 and 276 are pricing, 277 removes allied_health). Recheck before writing it, because other worktrees use numbers too.
 1. Widen `users.role` and `organization_members.role` CHECKs to add `practice_admin`, using the dynamic drop/re-add pattern from mig 228. All existing values are kept, including `admin`.
 2. Add `organizations.role_labels` and `organizations.practice_admin_enabled`.
 3. Check any other role CHECK (mig 159 line 45, invitations) and widen it the same way.
@@ -265,7 +265,7 @@ Frontend:
 |---|---|---|---|---|
 | 1 | `privacy_service.py:412` recipients become coordinator + MD, active members only, up to 20 (accepted 2026-11-30) | `managing_director` | MDs **start receiving** account-deletion-request alerts (they get none today). Coordinators unchanged. If an org has an `admin` membership row, that person stops getting them. | Yes |
 | 2 | Remove `admin` from `invitations.py:530` and `notification_service.py:865` | none | Dead filter (`users.role` cannot be `admin`) | No, review only |
-| 3 | `allied_health` removed (code + migration 276) | none | No real user can hold it today. Migration 276 refuses to run if one does. | No; run the 2.3 queries before applying 276 to production |
+| 3 | `allied_health` removed (code + migration 277) | none | No real user can hold it today. Migration 277 refuses to run if one does. | No; run the 2.3 queries before applying 277 to production |
 | 4 | CHECK constraints widened, new org columns, `participant_contacts` table | none | Additive. Defaults leave the switch off and labels unset. | No |
 | 5 | New `access.py` helpers; endpoints moved to them | `support_coordinator`, `managing_director` | Designed to be none. Pinned by the equality regression test. Each moved endpoint is listed in its PR. | Review per PR |
 | 6 | `access_grant_service.create_grant` accepts `practice_admin` for `clinical_view` | `managing_director` | A new option in the grant picker. Coordinator grants unchanged. | No |
@@ -281,7 +281,7 @@ Item 1 must be accepted before step 1 ships.
 ## 7. Order of work
 
 1. **Step 1 alone:** `admin` cleanup, privacy alert fix, `allied_health` legacy comment, tests. Deploy to dev and monitor for a few days.
-2. Migration 277 or the next free number (roles, labels, switch), `access.py` helpers, and `VALID_ROLES`, with the regression equality test.
+2. Migration 278 or the next free number (roles, labels, switch), `access.py` helpers, and `VALID_ROLES`, with the regression equality test.
 3. Backend endpoints, one area per PR: intake, then service agreements, then billing, then scheduling, then the participant admin projection, then due dates, then the clinical grant.
 4. RLS policies for admin tables, plus `TestPracticeAdminIsolation`.
 5. `participant_contacts`.
