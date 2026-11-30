@@ -11,46 +11,72 @@ export type LivePlanPrice = {
   interval: string | null;
 };
 
-// One request per page load, shared by every component that shows a price.
-let pending: Promise<LivePlanPrice[]> | null = null;
+export type QuillAllowance = { person_credits: number; org_credits: number };
 
-function loadPlanPrices(): Promise<LivePlanPrice[]> {
+type PlansResponse = {
+  plans: LivePlanPrice[];
+  quill: Record<string, QuillAllowance>;
+  quill_pack: { credits: number; price: number } | null;
+};
+
+/** Used until the API answers, and if it can't be reached. Same figures as
+ * backend/app/services/quill_credits.py. */
+const QUILL_FALLBACK: Record<string, QuillAllowance> = {
+  small: { person_credits: 1000, org_credits: 8000 },
+  medium: { person_credits: 1000, org_credits: 20000 },
+  large: { person_credits: 1000, org_credits: 35000 },
+  enterprise: { person_credits: 1000, org_credits: 60000 },
+};
+const PACK_FALLBACK = { credits: 1500, price: 5 };
+
+const EMPTY: PlansResponse = { plans: [], quill: {}, quill_pack: null };
+
+// One request per page load, shared by every component that shows a price.
+let pending: Promise<PlansResponse> | null = null;
+
+function loadPlans(): Promise<PlansResponse> {
   if (!pending) {
     pending = apiFetch("/api/platform-billing/signup/plans")
-      .then((res) => (res.ok ? res.json() : { plans: [] }))
-      .then((data) => (Array.isArray(data?.plans) ? (data.plans as LivePlanPrice[]) : []))
-      .catch(() => [] as LivePlanPrice[])
-      .then((plans) => {
+      .then((res) => (res.ok ? res.json() : EMPTY))
+      .then((data) => ({
+        plans: Array.isArray(data?.plans) ? (data.plans as LivePlanPrice[]) : [],
+        quill: data?.quill && typeof data.quill === "object" ? data.quill : {},
+        quill_pack: data?.quill_pack ?? null,
+      }))
+      .catch(() => EMPTY)
+      .then((result) => {
         // Let a later mount retry if this one came back empty.
-        if (plans.length === 0) pending = null;
-        return plans;
+        if (result.plans.length === 0) pending = null;
+        return result;
       });
   }
   return pending;
 }
 
-/** The prices Stripe checkout will actually charge, by tier. Until they
- * arrive (or if Stripe can't be reached) callers fall back to their own
- * built-in figure. */
+/** The prices Stripe checkout will actually charge, and the Quill credits
+ * each plan includes, by tier. Until they arrive (or if the API can't be
+ * reached) callers fall back to built-in figures. */
 export function usePlanPrices() {
-  const [plans, setPlans] = useState<LivePlanPrice[] | null>(null);
+  const [data, setData] = useState<PlansResponse | null>(null);
 
   useEffect(() => {
     let alive = true;
-    void loadPlanPrices().then((p) => {
-      if (alive) setPlans(p);
+    void loadPlans().then((d) => {
+      if (alive) setData(d);
     });
     return () => {
       alive = false;
     };
   }, []);
 
+  const plans = data?.plans ?? null;
+
   function live(tier: string) {
     return plans?.find((p) => p.tier === tier);
   }
 
   return {
-    loaded: plans !== null,
+    loaded: data !== null,
     /** False once loaded when Stripe has no price for the tier yet, so the
      * page offers "Talk to us" instead of a checkout that would fail. */
     available(tier: string) {
@@ -63,6 +89,10 @@ export function usePlanPrices() {
     gstSuffix(tier: string) {
       return live(tier)?.tax_behavior === "inclusive" ? "incl. GST" : "+ GST";
     },
+    quillFor(tier: string): QuillAllowance | undefined {
+      return data?.quill[tier] ?? QUILL_FALLBACK[tier];
+    },
+    quillPack: data?.quill_pack ?? PACK_FALLBACK,
   };
 }
 
@@ -75,4 +105,9 @@ export function formatPlanPrice(amount: number) {
 /** "$11.20 per user with 25 users", worked out from the live price. */
 export function perUserLine(amount: number, maxUsers: number) {
   return `$${(amount / maxUsers).toFixed(2)} per user with ${maxUsers} users`;
+}
+
+/** 8,000 */
+export function formatCredits(n: number) {
+  return n.toLocaleString("en-AU");
 }

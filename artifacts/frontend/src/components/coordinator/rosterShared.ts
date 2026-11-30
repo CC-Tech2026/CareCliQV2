@@ -136,3 +136,99 @@ export const FIT_COLORS: Record<Fit["tone"], { bg: string; fg: string; border: s
   warn: { bg: "var(--cc-status-warning-bg)", fg: "var(--cc-status-warning)", border: "#FCD34D" },
   bad: { bg: "var(--cc-status-danger-bg)", fg: "var(--cc-danger-text)", border: "#FCA5A5" },
 };
+
+/** How the hour calendar is laid out, chosen on the roster page itself and
+ *  kept on this device. Staff are always the lanes; time runs down the side
+ *  (a column per person) or across the top (a row per person). */
+export type CalendarOrientation = "down" | "across";
+export type LaneSize = "narrow" | "normal" | "wide";
+export interface CalendarView {
+  orientation: CalendarOrientation;
+  /** Pixels per hour: the zoom. */
+  hourPx: number;
+  laneSize: LaneSize;
+  /** First and last hour shown (0-24). A shift outside them stretches the range. */
+  startHour: number;
+  endHour: number;
+}
+export const ZOOM_STEPS = [32, 44, 60, 80, 104];
+export const DEFAULT_CALENDAR_VIEW: CalendarView = {
+  orientation: "down",
+  hourPx: 60,
+  laneSize: "normal",
+  startHour: 6,
+  endHour: 22,
+};
+/** A lane's width (time down) or height (time across), in pixels. */
+export const LANE_PX: Record<CalendarOrientation, Record<LaneSize, number>> = {
+  down: { narrow: 96, normal: 132, wide: 196 },
+  across: { narrow: 40, normal: 56, wide: 80 },
+};
+const CALENDAR_VIEW_KEY = "carecliq.roster.calendarView";
+
+export function loadCalendarView(): CalendarView {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CALENDAR_VIEW_KEY) ?? "null") as Partial<CalendarView> | null;
+    if (!saved || typeof saved !== "object") return DEFAULT_CALENDAR_VIEW;
+    const v = { ...DEFAULT_CALENDAR_VIEW, ...saved };
+    const hour = (n: unknown, fallback: number) => (typeof n === "number" && n >= 0 && n <= 24 ? Math.round(n) : fallback);
+    return {
+      orientation: v.orientation === "across" ? "across" : "down",
+      hourPx: ZOOM_STEPS.includes(v.hourPx) ? v.hourPx : DEFAULT_CALENDAR_VIEW.hourPx,
+      laneSize: v.laneSize === "narrow" || v.laneSize === "wide" ? v.laneSize : "normal",
+      startHour: hour(v.startHour, 6),
+      endHour: Math.max(hour(v.startHour, 6) + 1, hour(v.endHour, 22)),
+    };
+  } catch {
+    return DEFAULT_CALENDAR_VIEW;
+  }
+}
+
+export function saveCalendarView(view: CalendarView) {
+  try { localStorage.setItem(CALENDAR_VIEW_KEY, JSON.stringify(view)); } catch { /* private window */ }
+}
+
+/** The minutes the calendar shows: the chosen hours, stretched to whole hours
+ *  around any shift that starts earlier or ends later, so nothing is hidden. */
+export function visibleRange(view: Pick<CalendarView, "startHour" | "endHour">, blocks: Array<{ start: number; end: number }>) {
+  let start = view.startHour * 60;
+  let end = view.endHour * 60;
+  for (const b of blocks) {
+    start = Math.min(start, Math.floor(b.start / 60) * 60);
+    end = Math.max(end, Math.ceil(b.end / 60) * 60);
+  }
+  start = Math.max(0, start);
+  end = Math.min(24 * 60, Math.max(end, start + 60));
+  return { start, end };
+}
+
+/** One colour per shift state, shared by the calendar and the day boxes.
+ *  Shifts are light tints with a coloured edge and dark text (not solid
+ *  blocks), mixed with the surface so they sit right in light and dark. */
+const SHIFT_ACCENTS: Record<string, string> = {
+  unassigned: "#DC2626",
+  scheduled: "#7C3AED",
+  offered: "#7C3AED",
+  in_progress: "#2563EB",
+  clocked_in: "#2563EB",
+  completed: "#16A34A",
+  cancelled: "#94A3B8",
+};
+export function shiftTone(status?: string | null, open = false) {
+  const accent = open ? SHIFT_ACCENTS.unassigned : SHIFT_ACCENTS[status ?? ""] ?? SHIFT_ACCENTS.scheduled;
+  return {
+    accent,
+    bg: `color-mix(in srgb, ${accent} 13%, var(--cc-surface))`,
+    fg: `color-mix(in srgb, ${accent} 72%, var(--cc-text))`,
+  };
+}
+export const SHIFT_LEGEND = [
+  { color: SHIFT_ACCENTS.unassigned, label: "Open shift" },
+  { color: SHIFT_ACCENTS.scheduled, label: "Rostered" },
+  { color: SHIFT_ACCENTS.in_progress, label: "On shift" },
+  { color: SHIFT_ACCENTS.completed, label: "Done" },
+];
+/** Time someone doesn't usually work: faint hatching, so it reads as
+ *  "not their hours" without hiding the grid or competing with shifts. */
+export const UNAVAILABLE_FILL =
+  "repeating-linear-gradient(135deg, color-mix(in srgb, var(--cc-text) 3%, transparent) 0 6px, color-mix(in srgb, var(--cc-text) 7%, transparent) 6px 7px)";

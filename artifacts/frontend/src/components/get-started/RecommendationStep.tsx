@@ -2,7 +2,7 @@ import { SIGNATURE, INK, QUIET_INK, RULE, DISPLAY_FONT, GetStartedShell, Primary
 import type { Answers } from "./shared";
 import { profileSentence } from "./QuestionnaireStep";
 import { TIERS, type PlanTier } from "./PricingStep";
-import { formatPlanPrice, usePlanPrices } from "./plan-prices";
+import { formatCredits, formatPlanPrice, usePlanPrices } from "./plan-prices";
 
 function recommendTier(teamSize: Answers["teamSize"]): { tier: PlanTier; note?: string } {
   switch (teamSize) {
@@ -54,6 +54,14 @@ export function RecommendationStep({ answers, onContinueWithPlan }: Props) {
     reasonSentence(answers.painPoint),
     "Growing into the next size is a plan change, not a migration. Your notes and history come with you.",
   ];
+  const quill = livePrices.quillFor(tier);
+  if (quill) {
+    reasons.splice(
+      2,
+      0,
+      `It includes ${formatCredits(quill.org_credits)} Quill credits a month, so your directors and coordinators can ask the built-in assistant about shifts, staff, incidents and compliance.`,
+    );
+  }
 
   return (
     <GetStartedShell step={5}>

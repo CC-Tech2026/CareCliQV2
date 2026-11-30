@@ -4,7 +4,7 @@ import { ArrowRight, Building2, Check, Loader2, Users } from "lucide-react";
 import { apiFetch } from "@/lib/api-fetch";
 import { useToast } from "@/hooks/use-toast";
 import { SIGNATURE, INK, QUIET_INK, RULE, PAPER, DISPLAY_FONT, GetStartedShell, Reveal } from "./shared";
-import { formatPlanPrice, perUserLine, usePlanPrices } from "./plan-prices";
+import { formatCredits, formatPlanPrice, perUserLine, usePlanPrices } from "./plan-prices";
 
 type AbbrevStatus = "idle" | "checking" | "available" | "taken" | "invalid";
 
@@ -68,7 +68,7 @@ export const TIERS: Array<{
     range: "1 to 25 users",
     price: 280,
     maxUsers: 25,
-    note: "For a sole trader or a growing team managing its shifts, staff and participants.",
+    note: "For a sole trader or a small team running its own shifts, staff and participants.",
   },
   {
     tier: "medium",
@@ -86,7 +86,7 @@ export const TIERS: Array<{
     range: "56 to 99 users",
     price: 880,
     maxUsers: 99,
-    note: "For a multi-team provider running rosters across several sites or regions.",
+    note: "For a provider with several teams or sites, running bigger rosters across regions.",
   },
   {
     tier: "enterprise",
@@ -94,13 +94,18 @@ export const TIERS: Array<{
     icon: Building2,
     range: "100 or more users",
     price: 1800,
-    note: "Everything in Large, plus a dedicated account manager. Set up with our team.",
+    note: "For a large organisation that wants its plan, setup and support arranged with our team.",
     contactOnly: true,
   },
 ];
 
 /** More users than the largest plan. */
 export const LARGER_TEAMS_NOTE = "Organisations with 100 or more users can talk to us to arrange Enterprise.";
+
+/** What a Quill credit is, for the line under the plans. */
+export function quillExplainer(pack: { credits: number; price: number }) {
+  return `Quill is the assistant built into CareCliQ for directors and coordinators. Most questions use one or two credits. Credits renew on the 1st of each month, and they can add ${formatCredits(pack.credits)} more for ${formatPlanPrice(pack.price)} + GST.`;
+}
 
 export const SHARED_FEATURES = [
   "Unlimited participants and notes",
@@ -243,6 +248,7 @@ export function PricingStep({ recommendedTier }: Props) {
             const price = contactOnly ? fallbackPrice : livePrices.priceFor(tier, fallbackPrice);
             const viaContact = contactOnly || !livePrices.available(tier);
             const filled = isRecommended || !recommendedTier;
+            const quill = livePrices.quillFor(tier);
             const buttonStyle = filled
               ? { background: INK, color: PAPER }
               : { background: "transparent", color: INK, border: `1.5px solid ${INK}` };
@@ -271,11 +277,34 @@ export function PricingStep({ recommendedTier }: Props) {
                   </span>
                 </p>
                 <p className="mt-2 text-[13px] min-h-[20px]" style={{ color: QUIET_INK }}>
-                  {maxUsers ? perUserLine(price, maxUsers) : contactOnly ? "Plus a dedicated account manager" : ""}
+                  {maxUsers ? perUserLine(price, maxUsers) : contactOnly ? "Set up with our team" : ""}
                 </p>
-                <p className="mt-2 flex-1 text-[14px] leading-relaxed" style={{ color: INK }}>
+                <p className="mt-2 text-[14px] leading-relaxed" style={{ color: INK }}>
                   {note}
                 </p>
+                <ul className="mt-3 flex-1 space-y-1.5 text-[13.5px] leading-snug" style={{ color: INK }}>
+                  {quill && (
+                    <>
+                      <li className="flex gap-2">
+                        <Check size={15} strokeWidth={2.5} className="mt-0.5 shrink-0" style={{ color: SIGNATURE }} />
+                        <span>
+                          <span className="font-semibold tabular-nums">{formatCredits(quill.org_credits)}</span> Quill credits a
+                          month for your team
+                        </span>
+                      </li>
+                      <li className="flex gap-2">
+                        <Check size={15} strokeWidth={2.5} className="mt-0.5 shrink-0" style={{ color: SIGNATURE }} />
+                        <span>Up to {formatCredits(quill.person_credits)} each for directors and coordinators</span>
+                      </li>
+                    </>
+                  )}
+                  {contactOnly && (
+                    <li className="flex gap-2">
+                      <Check size={15} strokeWidth={2.5} className="mt-0.5 shrink-0" style={{ color: SIGNATURE }} />
+                      <span>A dedicated account manager</span>
+                    </li>
+                  )}
+                </ul>
                 {viaContact ? (
                   <a
                     href={CONTACT_URL}
@@ -306,8 +335,8 @@ export function PricingStep({ recommendedTier }: Props) {
             );
           })}
         </div>
-        <p className="mt-3 text-[13.5px]" style={{ color: QUIET_INK }}>
-          {LARGER_TEAMS_NOTE}
+        <p className="mt-3 text-[13.5px] leading-relaxed" style={{ color: QUIET_INK }}>
+          {quillExplainer(livePrices.quillPack)} {LARGER_TEAMS_NOTE}
         </p>
 
         <div className="mt-5 flex flex-col md:flex-row md:items-start md:justify-between gap-3 md:gap-10">

@@ -12,7 +12,12 @@ import {
   CalendarDays, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Clock3, Loader2,
   Plus, Users2, User2, AlertCircle, AlertTriangle, LayoutGrid, Settings2,
   Activity, Search, RefreshCw, ClipboardCheck, CalendarPlus, Repeat, CalendarOff,
+  Columns3, Rows3, ZoomIn, ZoomOut, SlidersHorizontal, ListFilter, MoreHorizontal, Maximize2, Minimize2,
 } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useOrgQuery } from "@/hooks/useOrgQuery";
 import { useGetParticipants } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
@@ -39,6 +44,11 @@ import {
 } from "@/services/coordinatorService";
 import { ShiftAssignmentModal } from "@/components/coordinator/ShiftAssignmentModal";
 import { BIG_TEAM, RosterBoard } from "@/components/coordinator/RosterBoard";
+import { CALENDAR_LEGEND } from "@/components/coordinator/RosterCalendar";
+import {
+  DEFAULT_CALENDAR_VIEW, ZOOM_STEPS, clock, loadCalendarView, saveCalendarView,
+  type CalendarView, type LaneSize,
+} from "@/components/coordinator/rosterShared";
 import { BulkShiftModal }         from "@/components/coordinator/BulkShiftModal";
 import { RegularSchedulesPanel }  from "@/components/coordinator/RegularSchedulesPanel";
 import { LeaveCoverPanel, useLeaveClashes } from "@/components/coordinator/LeaveCoverPanel";
@@ -360,6 +370,35 @@ export default function CoordinatorRosteringPage() {
     setSavedLayout(layout);
     try { localStorage.setItem(LAYOUT_STORAGE_KEY, layout); } catch { /* private window */ }
   };
+  // Direction, zoom, lane size and hours shown: chosen on this page, kept on this device.
+  const [calendarView, setCalendarViewState] = useState<CalendarView>(() => loadCalendarView());
+  const setCalendarView = (patch: Partial<CalendarView>) => {
+    setCalendarViewState((current) => {
+      const next = { ...current, ...patch };
+      if (next.endHour <= next.startHour) next.endHour = Math.min(24, next.startHour + 1);
+      saveCalendarView(next);
+      return next;
+    });
+  };
+  const zoomIndex = Math.max(0, ZOOM_STEPS.indexOf(calendarView.hourPx));
+  const [peopleQuery, setPeopleQuery] = useState("");
+  const [fullScreen, setFullScreen] = useState(false);
+  useEffect(() => {
+    // The board sizes itself to the window: measure again in the new layout.
+    window.dispatchEvent(new Event("resize"));
+    if (!fullScreen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("[role=dialog][data-state=open], [data-radix-popper-content-wrapper]")) setFullScreen(false); };
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = ""; };
+  }, [fullScreen]);
+  const [showEveryone, setShowEveryoneState] = useState(() => {
+    try { return localStorage.getItem("carecliq.roster.showEveryone") === "1"; } catch { return false; }
+  });
+  const setShowEveryone = (next: boolean) => {
+    setShowEveryoneState(next);
+    try { localStorage.setItem("carecliq.roster.showEveryone", next ? "1" : "0"); } catch { /* private window */ }
+  };
   // Today in the business location, not wherever this computer is.
   const [currentMonth, setCurrentMonth] = useState(() => appNow());
   const [weekStart,    setWeekStart]    = useState(() => startOfWeek(appNow(), { weekStartsOn: 1 }));
@@ -450,12 +489,19 @@ export default function CoordinatorRosteringPage() {
   // Picking one worker narrows the board to their row too, not only their shifts.
   const boardWorkers = workerFilter === "all" ? workers : workers.filter((w) => w.id === workerFilter);
   const boardLayout: BoardLayout = savedLayout ?? (workers.length > BIG_TEAM ? "grid" : "calendar");
+  // Staff in rows: a week or fortnight is a box per day, a day is the hours
+  // across. Staff in columns: the hours down the side.
+  const staffRows = boardLayout === "grid";
+  const boardCalendarView: CalendarView = { ...calendarView, orientation: staffRows ? "across" : "down" };
+  // The hour calendar is on screen (zoom and hours shown apply to it).
+  const hourBoard = viewMode !== "month" && (viewMode === "day" || !staffRows);
   const shifts  = (shiftsQuery.data ?? []).filter((s) => {
     if (!s.scheduled_start) return true;
     const key = appLocalDateKey(s.scheduled_start, s.timezone);
     return key >= rangeStart && key <= rangeEnd;
   });
   const overdueUnassignedShifts = overdueUnassignedQuery.data ?? [];
+  const activeFilterCount = (workerFilter !== "all" ? 1 : 0) + (statusFilter !== "all" ? 1 : 0) + (peopleQuery.trim() ? 1 : 0);
 
   // Availability for everyone on the roster in one request. An API from
   // before that endpoint gets one request per worker, six at a time, rather
@@ -593,92 +639,7 @@ export default function CoordinatorRosteringPage() {
 
   return (
     <div className="min-w-0 space-y-4 pb-12">
-      <PageHeader eyebrow="Operations & Care" title={pageTab === "live" ? "Live shifts" : "Roster"} actions={<>
-        {pageTab === "roster" ? (
-        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
-          <Button
-            onClick={() => setOpenListOpen(true)}
-            variant="outline"
-            aria-label={`Open shifts, ${openShifts.length} without a worker`}
-            className="inline-flex min-h-9 items-center justify-center gap-2 rounded-full px-3.5 text-sm font-semibold"
-            style={{ borderColor: BORDER, color: TEXT }}
-          >
-            <CalendarPlus size={14} /> Open shifts
-            {openShifts.length > 0 && (
-              <span
-                className="inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold"
-                style={{ background: "var(--cc-status-danger-bg)", color: "var(--cc-danger-text)" }}
-              >
-                {openShifts.length}
-              </span>
-            )}
-          </Button>
-          {/* Only when someone's on leave with shifts still rostered to them. */}
-          {leaveClashCount > 0 && (
-            <Button
-              onClick={() => setLeaveOpen(true)}
-              variant="outline"
-              aria-label={`Leave clashes, ${leaveClashCount} shift${leaveClashCount === 1 ? "" : "s"} to cover`}
-              className="inline-flex min-h-9 items-center justify-center gap-2 rounded-full px-3.5 text-sm font-semibold"
-              style={{ borderColor: BORDER, color: TEXT }}
-            >
-              <CalendarOff size={14} /> Leave clashes
-              <span
-                className="inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold"
-                style={{ background: "var(--cc-status-danger-bg)", color: "var(--cc-danger-text)" }}
-              >
-                {leaveClashCount}
-              </span>
-            </Button>
-          )}
-          <Button
-            onClick={() => setTeamPanelOpen(true)}
-            variant="outline"
-            className="inline-flex min-h-9 items-center justify-center gap-2 rounded-full px-3.5 text-sm font-semibold"
-            style={{ borderColor: BORDER, color: TEXT }}
-          >
-            <Users2 size={14} /> {translate("coordinator.rostering.team")}
-          </Button>
-          <Button
-            onClick={() => setSeriesOpen(true)}
-            variant="outline"
-            className="inline-flex min-h-9 items-center justify-center gap-2 rounded-full px-3.5 text-sm font-semibold"
-            style={{ borderColor: BORDER, color: TEXT }}
-          >
-            <Repeat size={14} /> Regular schedules
-          </Button>
-          <Button
-            onClick={() => setAssignOpen(true)}
-            className="inline-flex min-h-9 items-center justify-center gap-2 rounded-full px-3.5 text-sm font-semibold text-white"
-            style={{ background: "var(--cc-cta)" }}
-          >
-            <Plus size={15} /> {translate("coordinator.rostering.createShift")}
-          </Button>
-        </div>
-        ) : pageTab === "live" ? (
-        <div className="flex w-full items-center gap-2 sm:w-auto">
-          <div className="relative min-w-0 flex-1">
-            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: MUTED }} />
-            <input
-              value={liveSearch}
-              onChange={(e) => setLiveSearch(e.target.value)}
-              placeholder="Search worker or participant…"
-              className="h-9 pl-8 pr-3 rounded-xl border text-[13px] outline-none w-full sm:w-64"
-              style={{ borderColor: BORDER, color: TEXT, background: "var(--cc-bg)" }}
-            />
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-xl gap-1.5 h-9"
-            style={{ borderColor: BORDER }}
-            onClick={() => queryClient.invalidateQueries({ queryKey: [liveOrgId, "live-shifts", liveOrgId] })}
-          >
-            <RefreshCw size={13} /> Refresh
-          </Button>
-        </div>
-        ) : null}
-      </>} />
+      {pageTab === "roster" && <h1 className="sr-only">Roster</h1>}
 
       <div className="min-w-0 space-y-4">
         {!directorView && <nav aria-label={translate("nav.schedule")} className="grid grid-cols-3 items-stretch gap-1 border-b border-cc-border sm:flex">
@@ -687,20 +648,20 @@ export default function CoordinatorRosteringPage() {
             const Icon = tab.icon;
             return (
               <button key={tab.id} type="button" aria-pressed={active} onClick={() => setPageTab(tab.id)}
-                className={"inline-flex min-h-10 min-w-0 items-center justify-center gap-2 border-b-2 px-2 text-xs font-semibold sm:px-3 sm:text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] " + (active ? "border-cc-plum text-cc-plum" : "border-transparent text-muted-foreground hover:bg-muted/50")}>
+                className={"inline-flex min-h-10 md:min-h-8 min-w-0 items-center justify-center gap-2 border-b-2 px-2 text-xs font-semibold sm:px-3 sm:text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] " + (active ? "border-cc-plum text-cc-plum" : "border-transparent text-muted-foreground hover:bg-muted/50")}>
                 <Icon size={16} aria-hidden="true" className="hidden shrink-0 sm:block" />
                 {tab.label}
               </button>
             );
           })}
-          <Link href="/coordinator/verification" className="inline-flex min-h-10 min-w-0 items-center justify-center gap-2 border-b-2 border-transparent px-2 text-xs font-semibold text-muted-foreground sm:px-3 sm:text-sm hover:bg-muted/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px]">
+          <Link href="/coordinator/verification" className="inline-flex min-h-10 md:min-h-8 min-w-0 items-center justify-center gap-2 border-b-2 border-transparent px-2 text-xs font-semibold text-muted-foreground sm:px-3 sm:text-sm hover:bg-muted/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px]">
             <ClipboardCheck size={16} aria-hidden="true" className="hidden shrink-0 sm:block" />
             {translate("schedule.verification")}
           </Link>
         </nav>}
         <div className="flex min-w-0 flex-col gap-3">
 
-      {pageTab === "live" && <CoordinatorLivePage embedded externalSearch={liveSearch} onSearchChange={setLiveSearch} />}
+      {pageTab === "live" && <CoordinatorLivePage embedded />}
 
       {pageTab === "roster" && (
       <>
@@ -734,115 +695,354 @@ export default function CoordinatorRosteringPage() {
       </StatCardGroup>
       </details>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-0.5 rounded-full border bg-cc-surface p-1" style={{ borderColor: BORDER }}>
+      {/* Full screen: the toolbar and board cover the window, Esc closes. */}
+      <div
+        className={fullScreen ? "fixed inset-0 z-[45] flex flex-col gap-2 overflow-hidden bg-[var(--cc-bg)] p-3" : "contents"}
+        role={fullScreen ? "dialog" : undefined}
+        aria-modal={fullScreen ? true : undefined}
+        aria-label={fullScreen ? "Roster, full screen" : undefined}
+      >
+      {/* One row: where you are in time, how the board is laid out, and the
+          actions. Filters, view settings and the less used tools sit behind
+          their own buttons so the board starts high on the page. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1">
+          <button
+            onClick={handleToday}
+            className="h-8 rounded-lg border bg-cc-surface px-3 text-sm font-medium transition-colors hover:bg-cc-soft"
+            style={{ borderColor: BORDER, color: TEXT }}
+          >
+            {translate("coordinator.rostering.todayBtn")}
+          </button>
+          <button
+            title={translate("coordinator.rostering.previousPeriod")}
+            aria-label={translate("coordinator.rostering.previousPeriod")}
+            onClick={handlePrev}
+            className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-cc-soft"
+          >
+            <ChevronLeft size={16} />
+          </button>
+          <button
+            title={translate("coordinator.rostering.nextPeriod")}
+            aria-label={translate("coordinator.rostering.nextPeriod")}
+            onClick={handleNext}
+            className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-cc-soft"
+          >
+            <ChevronRight size={16} />
+          </button>
+          <span className="ml-1 min-w-0 text-[15px] font-semibold" style={{ color: TEXT, fontFamily: "var(--app-font-display)" }}>{periodLabel}</span>
+          {shiftsQuery.isLoading && <Loader2 className="ml-1 h-4 w-4 animate-spin" style={{ color: MUTED }} />}
+        </div>
+
+        <div className="flex items-center gap-0.5 rounded-lg p-0.5" style={{ background: SOFT }} role="group" aria-label="Period">
           {(["day", "roster", "fortnight", "month"] as ViewMode[]).map((mode) => (
             <button
               key={mode}
               type="button"
               onClick={() => switchView(mode)}
               aria-pressed={viewMode === mode}
-              className="h-7 rounded-full px-3 text-sm font-medium capitalize transition-colors"
-              style={{ background: viewMode === mode ? "var(--cc-text)" : "transparent", color: viewMode === mode ? "var(--cc-bg)" : MUTED }}
+              className="h-7 rounded-md px-3 text-[13px] font-medium transition-colors"
+              style={viewMode === mode ? { background: "var(--cc-surface)", color: TEXT, boxShadow: "0 1px 2px rgba(0,0,0,0.08)" } : { color: MUTED }}
             >
               {VIEW_LABELS[mode]}
             </button>
           ))}
         </div>
 
-        {(viewMode === "roster" || viewMode === "fortnight") && (
-          <div role="group" aria-label="Lay out the roster" className="flex items-center gap-0.5 rounded-full border bg-cc-surface p-1" style={{ borderColor: BORDER }}>
-            {LAYOUTS.map((l) => (
-              <button
-                key={l.value}
-                type="button"
-                title={l.title}
-                onClick={() => chooseLayout(l.value)}
-                aria-pressed={boardLayout === l.value}
-                className="h-7 rounded-full px-3 text-sm font-medium transition-colors"
-                style={{ background: boardLayout === l.value ? "var(--cc-text)" : "transparent", color: boardLayout === l.value ? "var(--cc-bg)" : MUTED }}
-              >
-                {l.label}
-              </button>
-            ))}
+        {viewMode !== "month" && (
+          <div className="flex items-center gap-0.5 rounded-lg p-0.5" style={{ background: SOFT }} role="group" aria-label="Lay out the roster">
+            {([
+              { rows: false, icon: Columns3, label: "Staff in columns", title: "A column for each person, the hours down the side" },
+              { rows: true, icon: Rows3, label: "Staff in rows", title: viewMode === "day" ? "A row for each person, the hours across the top" : "A row for each person and a box for each day" },
+            ]).map(({ rows, icon: Icon, label, title }) => {
+              const active = staffRows === rows;
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  title={title}
+                  aria-label={label}
+                  aria-pressed={active}
+                  onClick={() => chooseLayout(rows ? "grid" : "calendar")}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium transition-colors"
+                  style={active ? { background: "var(--cc-surface)", color: TEXT, boxShadow: "0 1px 2px rgba(0,0,0,0.08)" } : { color: MUTED }}
+                >
+                  <Icon size={14} aria-hidden="true" /> <span className="hidden lg:inline">{label}</span>
+                </button>
+              );
+            })}
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2">
+        {hourBoard && (
+          <div className="flex items-center rounded-lg border" style={{ borderColor: BORDER }} role="group" aria-label="Zoom">
+            <button
+              type="button"
+              title="Zoom out"
+              aria-label="Zoom out"
+              disabled={zoomIndex === 0}
+              onClick={() => setCalendarView({ hourPx: ZOOM_STEPS[zoomIndex - 1] })}
+              className="flex h-8 w-8 items-center justify-center rounded-l-lg transition-colors hover:bg-cc-soft disabled:opacity-40"
+            >
+              <ZoomOut size={15} />
+            </button>
+            <button
+              type="button"
+              title="Zoom in"
+              aria-label="Zoom in"
+              disabled={zoomIndex === ZOOM_STEPS.length - 1}
+              onClick={() => setCalendarView({ hourPx: ZOOM_STEPS[zoomIndex + 1] })}
+              className="flex h-8 w-8 items-center justify-center rounded-r-lg border-l transition-colors hover:bg-cc-soft disabled:opacity-40"
+              style={{ borderColor: BORDER }}
+            >
+              <ZoomIn size={15} />
+            </button>
+          </div>
+        )}
+
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           <button
-            title={translate("coordinator.rostering.previousPeriod")}
-            onClick={handlePrev}
-            className="flex h-8 w-8 items-center justify-center rounded-full border bg-cc-surface transition-colors hover:bg-cc-soft"
-            style={{ borderColor: BORDER }}
-          >
-            <ChevronLeft size={15} />
-          </button>
-          <span className="min-w-0 px-1 text-center text-sm font-semibold" style={{ color: TEXT }}>{periodLabel}</span>
-          <button
-            title={translate("coordinator.rostering.nextPeriod")}
-            onClick={handleNext}
-            className="flex h-8 w-8 items-center justify-center rounded-full border bg-cc-surface transition-colors hover:bg-cc-soft"
-            style={{ borderColor: BORDER }}
-          >
-            <ChevronRight size={15} />
-          </button>
-          <button
-            onClick={handleToday}
-            className="h-8 rounded-full border bg-cc-surface px-3.5 text-sm font-medium transition-colors hover:bg-cc-soft"
+            type="button"
+            onClick={() => setFullScreen((v) => !v)}
+            title={fullScreen ? "Leave full screen (Esc)" : "Full screen"}
+            aria-label={fullScreen ? "Leave full screen" : "Full screen"}
+            aria-pressed={fullScreen}
+            className="flex h-8 w-8 items-center justify-center rounded-lg border bg-cc-surface transition-colors hover:bg-cc-soft"
             style={{ borderColor: BORDER, color: TEXT }}
           >
-            {translate("coordinator.rostering.todayBtn")}
+            {fullScreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+          </button>
+          {viewMode !== "month" && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <button type="button" className="inline-flex h-8 items-center gap-1.5 rounded-lg border bg-cc-surface px-3 text-sm font-medium transition-colors hover:bg-cc-soft" style={{ borderColor: BORDER, color: TEXT }}>
+                  <SlidersHorizontal size={14} /> View
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-72 space-y-4 p-4">
+                {hourBoard && (<>
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold" style={{ color: TEXT }}>Hours shown</p>
+                  <div className="flex items-center gap-2">
+                    <select
+                      aria-label="First hour shown"
+                      value={calendarView.startHour}
+                      onChange={(e) => setCalendarView({ startHour: Number(e.target.value) })}
+                      className="h-8 flex-1 rounded-lg border bg-cc-surface px-2 text-sm"
+                      style={{ borderColor: BORDER }}
+                    >
+                      {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{clock(h * 60)}</option>)}
+                    </select>
+                    <span className="text-xs" style={{ color: MUTED }}>to</span>
+                    <select
+                      aria-label="Last hour shown"
+                      value={calendarView.endHour}
+                      onChange={(e) => setCalendarView({ endHour: Number(e.target.value) })}
+                      className="h-8 flex-1 rounded-lg border bg-cc-surface px-2 text-sm"
+                      style={{ borderColor: BORDER }}
+                    >
+                      {Array.from({ length: 24 }, (_, i) => i + 1).filter((h) => h > calendarView.startHour).map((h) => (
+                        <option key={h} value={h}>{h === 24 ? "Midnight" : clock(h * 60)}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <p className="text-[11px]" style={{ color: MUTED }}>A shift outside these hours still shows: the board stretches to fit it.</p>
+                </div>
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold" style={{ color: TEXT }}>{boardCalendarView.orientation === "across" ? "Row height" : "Column width"}</p>
+                  <div className="flex gap-0.5 rounded-lg p-0.5" style={{ background: SOFT }} role="group" aria-label="Lane size">
+                    {(["narrow", "normal", "wide"] as LaneSize[]).map((size) => (
+                      <button
+                        key={size}
+                        type="button"
+                        aria-pressed={calendarView.laneSize === size}
+                        onClick={() => setCalendarView({ laneSize: size })}
+                        className="h-7 flex-1 rounded-md text-[13px] font-medium"
+                        style={calendarView.laneSize === size ? { background: "var(--cc-surface)", color: TEXT, boxShadow: "0 1px 2px rgba(0,0,0,0.08)" } : { color: MUTED }}
+                      >
+                        {size === "narrow" ? (boardCalendarView.orientation === "across" ? "Short" : "Narrow") : size === "wide" ? (boardCalendarView.orientation === "across" ? "Tall" : "Wide") : "Normal"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                </>)}
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold" style={{ color: TEXT }}>Colours</p>
+                  <ul className="grid grid-cols-2 gap-x-3 gap-y-1">
+                    {CALENDAR_LEGEND.map((l) => (
+                      <li key={l.label} className="flex items-center gap-1.5 text-[12px]" style={{ color: MUTED }}>
+                        <span className="h-2.5 w-2.5 rounded-sm" style={{ background: l.color }} aria-hidden="true" /> {l.label}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                {hourBoard && <button
+                  type="button"
+                  onClick={() => setCalendarView({ ...DEFAULT_CALENDAR_VIEW })}
+                  className="text-xs font-semibold underline-offset-4 hover:underline"
+                  style={{ color: PLUM }}
+                >
+                  Reset size and hours
+                </button>}
+              </PopoverContent>
+            </Popover>
+          )}
+
+          <Popover>
+            <PopoverTrigger asChild>
+              <button type="button" className="inline-flex h-8 items-center gap-1.5 rounded-lg border bg-cc-surface px-3 text-sm font-medium transition-colors hover:bg-cc-soft" style={{ borderColor: BORDER, color: TEXT }}>
+                <ListFilter size={14} /> Filter
+                {activeFilterCount > 0 && (
+                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold text-white" style={{ background: "var(--cc-cta)" }}>{activeFilterCount}</span>
+                )}
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-80 space-y-3 p-4">
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold" style={{ color: TEXT }}>Find someone on the board</span>
+                <input
+                  type="search"
+                  value={peopleQuery}
+                  onChange={(e) => setPeopleQuery(e.target.value)}
+                  placeholder="Name, staff ID or suburb"
+                  className="h-9 w-full rounded-lg border bg-cc-surface px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-cc-plum"
+                  style={{ borderColor: BORDER }}
+                />
+              </label>
+              <div className="space-y-1">
+                <span className="text-xs font-semibold" style={{ color: TEXT }}>One worker's shifts</span>
+                <div className="[&_button[role=combobox]]:h-9 [&_button[role=combobox]]:rounded-lg [&_button[role=combobox]]:px-3">
+                    <SearchableSelect
+                      value={workerFilter}
+                      onValueChange={setWorkerFilter}
+                      placeholder={translate("coordinator.rostering.allWorkers")}
+                      searchPlaceholder="Name, staff ID or suburb"
+                      emptyText={translate("common.noResults")}
+                      options={[
+                        { value: "all", label: translate("coordinator.rostering.allWorkers"), keywords: "all everyone" },
+                        ...workersByName.map((w) => ({ value: w.id, label: w.full_name, keywords: workerSearchText(w) })),
+                      ]}
+                      renderTrigger={(selected) => {
+                        const w = workers.find((x) => x.id === selected?.value);
+                        const detail = w ? detailIfShared(w, sharedWorkerNames) : null;
+                        return selected ? (detail ? `${selected.label} · ${detail}` : selected.label) : translate("coordinator.rostering.allWorkers");
+                      }}
+                      renderOption={(option) => {
+                        const w = workers.find((x) => x.id === option.value);
+                        const detail = w ? workerDetail(w) : null;
+                        return (
+                          <span className="min-w-0">
+                            <span className="block truncate">{option.label}</span>
+                            {detail && <span className="block truncate text-[11px] text-cc-muted">{detail}</span>}
+                          </span>
+                        );
+                      }}
+                    />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <span className="text-xs font-semibold" style={{ color: TEXT }}>Status</span>
+                <Select value={statusFilter} onValueChange={setStatusFilter}>
+                  <SelectTrigger className="h-9 w-full rounded-lg bg-cc-surface px-3 text-sm" style={{ borderColor: BORDER }}>
+                    <SelectValue placeholder={translate("coordinator.rostering.allStatuses")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">{translate("coordinator.rostering.allStatuses")}</SelectItem>
+                    <SelectItem value="scheduled">{translate("coordinator.rostering.status.scheduled")}</SelectItem>
+                    <SelectItem value="in_progress">{translate("coordinator.rostering.status.active")}</SelectItem>
+                    <SelectItem value="completed">{translate("coordinator.rostering.status.completed")}</SelectItem>
+                    <SelectItem value="cancelled">{translate("coordinator.rostering.status.cancelled")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {workers.length > BIG_TEAM && (
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold" style={{ color: TEXT }}>On the board</span>
+                  <div className="flex gap-0.5 rounded-lg p-0.5" style={{ background: SOFT }} role="group" aria-label="Who's on the board">
+                    {([false, true] as const).map((everyone) => (
+                      <button
+                        key={String(everyone)}
+                        type="button"
+                        aria-pressed={showEveryone === everyone}
+                        onClick={() => setShowEveryone(everyone)}
+                        className="h-7 flex-1 rounded-md text-[13px] font-medium"
+                        style={showEveryone === everyone ? { background: "var(--cc-surface)", color: TEXT, boxShadow: "0 1px 2px rgba(0,0,0,0.08)" } : { color: MUTED }}
+                      >
+                        {everyone ? `Everyone (${workers.length})` : "Rostered only"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {activeFilterCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => { setPeopleQuery(""); setWorkerFilter("all"); setStatusFilter("all"); }}
+                  className="text-xs font-semibold underline-offset-4 hover:underline"
+                  style={{ color: PLUM }}
+                >
+                  Clear filters
+                </button>
+              )}
+            </PopoverContent>
+          </Popover>
+
+          <button
+            type="button"
+            onClick={() => setOpenListOpen(true)}
+            aria-label={`Open shifts, ${openShifts.length} without a worker`}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border bg-cc-surface px-3 text-sm font-medium transition-colors hover:bg-cc-soft"
+            style={{ borderColor: BORDER, color: TEXT }}
+          >
+            <CalendarPlus size={14} /> Open shifts
+            {openShifts.length > 0 && (
+              <span
+                className="inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold"
+                style={{ background: "var(--cc-status-danger-bg)", color: "var(--cc-danger-text)" }}
+              >
+                {openShifts.length}
+              </span>
+            )}
+          </button>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={leaveClashCount > 0 ? `More roster tools, ${leaveClashCount} leave clashes` : "More roster tools"}
+                title="More roster tools"
+                className="relative flex h-8 w-8 items-center justify-center rounded-lg border bg-cc-surface transition-colors hover:bg-cc-soft"
+                style={{ borderColor: BORDER, color: TEXT }}
+              >
+                <MoreHorizontal size={16} />
+                {leaveClashCount > 0 && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full" style={{ background: "var(--cc-danger-text)" }} aria-hidden="true" />}
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              {leaveClashCount > 0 && (
+                <DropdownMenuItem onSelect={() => setLeaveOpen(true)} className="gap-2">
+                  <CalendarOff size={14} /> Leave clashes
+                  <span className="ml-auto text-xs font-bold" style={{ color: "var(--cc-danger-text)" }}>{leaveClashCount}</span>
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem onSelect={() => setTeamPanelOpen(true)} className="gap-2">
+                <Users2 size={14} /> {translate("coordinator.rostering.team")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setSeriesOpen(true)} className="gap-2">
+                <Repeat size={14} /> Regular schedules
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <button
+            type="button"
+            onClick={() => setAssignOpen(true)}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-sm font-semibold text-white transition hover:opacity-90"
+            style={{ background: "var(--cc-cta)" }}
+          >
+            <Plus size={15} /> {translate("coordinator.rostering.createShift")}
           </button>
         </div>
-
-        <div className="flex w-full gap-2 sm:ml-auto sm:w-auto">
-          {/* Searchable by name, staff ID, suburb, phone or email: a long
-              team doesn't fit a plain dropdown, and same-named staff show
-              their staff ID and suburb. */}
-          <div className="flex-1 sm:w-[240px] [&_button[role=combobox]]:h-9 [&_button[role=combobox]]:rounded-full [&_button[role=combobox]]:px-4">
-            <SearchableSelect
-              value={workerFilter}
-              onValueChange={setWorkerFilter}
-              placeholder={translate("coordinator.rostering.allWorkers")}
-              searchPlaceholder="Name, staff ID or suburb"
-              emptyText={translate("common.noResults")}
-              options={[
-                { value: "all", label: translate("coordinator.rostering.allWorkers"), keywords: "all everyone" },
-                ...workersByName.map((w) => ({ value: w.id, label: w.full_name, keywords: workerSearchText(w) })),
-              ]}
-              renderTrigger={(selected) => {
-                const w = workers.find((x) => x.id === selected?.value);
-                const detail = w ? detailIfShared(w, sharedWorkerNames) : null;
-                return selected ? (detail ? `${selected.label} · ${detail}` : selected.label) : translate("coordinator.rostering.allWorkers");
-              }}
-              renderOption={(option) => {
-                const w = workers.find((x) => x.id === option.value);
-                const detail = w ? workerDetail(w) : null;
-                return (
-                  <span className="min-w-0">
-                    <span className="block truncate">{option.label}</span>
-                    {detail && <span className="block truncate text-[11px] text-cc-muted">{detail}</span>}
-                  </span>
-                );
-              }}
-            />
-          </div>
-
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="h-9 flex-1 rounded-full bg-cc-surface px-4 text-sm sm:w-[160px]" style={{ borderColor: BORDER }}>
-              <SelectValue placeholder={translate("coordinator.rostering.allStatuses")} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{translate("coordinator.rostering.allStatuses")}</SelectItem>
-              <SelectItem value="scheduled">{translate("coordinator.rostering.status.scheduled")}</SelectItem>
-              <SelectItem value="in_progress">{translate("coordinator.rostering.status.active")}</SelectItem>
-              <SelectItem value="completed">{translate("coordinator.rostering.status.completed")}</SelectItem>
-              <SelectItem value="cancelled">{translate("coordinator.rostering.status.cancelled")}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-
-        {shiftsQuery.isLoading && <Loader2 className="h-4 w-4 animate-spin" style={{ color: MUTED }} />}
       </div>
 
       {rosterError && (
@@ -888,8 +1088,14 @@ export default function CoordinatorRosteringPage() {
           }}
           onRefresh={() => shiftsQuery.refetch?.()}
           onChangeSeries={changeSeriesFrom}
+          calendarView={boardCalendarView}
+          hideLegend
+          peopleQuery={peopleQuery}
+          showEveryone={showEveryone}
+          onShowEveryoneReset={() => { setPeopleQuery(""); setShowEveryone(true); }}
         />
       )}
+      </div>
 
       {/* -- Team availability & skills side panel --------------------------- */}
       <SidePanel

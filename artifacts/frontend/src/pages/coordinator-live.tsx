@@ -27,6 +27,7 @@ import {
   Zap,
   Flag,
   RefreshCw,
+  ListFilter,
   Search,
   Phone,
   Mail,
@@ -35,6 +36,7 @@ import {
   Clock3,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SidePanel } from "@/components/layout/SidePanel";
 import { Input } from "@/components/ui/input";
 import {
@@ -159,6 +161,7 @@ function FilterSelect({
     <div className="relative">
       <select
         aria-label={label}
+        style={{ width: "100%" }}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="h-10 md:h-8 appearance-none rounded-full border border-cc-border bg-cc-surface pl-4 pr-10 text-sm text-cc-text outline-none transition hover:bg-cc-soft focus-visible:ring-2 focus-visible:ring-cc-plum"
@@ -1144,72 +1147,116 @@ export default function CoordinatorLivePage({
     ? formatAppTime(new Date(dataUpdatedAt).toISOString())
     : translate("common.emDash");
   const countsReady = !isLoading && !(isError && !dataUpdatedAt);
+  const liveFilterCount =
+    (clockInFilter !== "all" ? 1 : 0) + (durationFilter !== "all" ? 1 : 0) + (timeOfDayFilter !== "all" ? 1 : 0);
 
   return (
-    <div className="min-w-0 space-y-4 pb-10">
-      {!embedded ? (
-        <PageHeader
-          eyebrow="Operations & Care"
-          title="Live monitor"
-          actions={
-            <>
-              <span role="status" className="px-2 text-xs text-cc-muted">
-                {isError
-                  ? "Update failed"
-                  : isFetching
-                    ? "Updating..."
-                    : "Updated " + lastUpdated}
-              </span>
-              <button
-                type="button"
-                disabled={isFetching}
-                onClick={() => void refetch()}
-                className={outlineClass}
-              >
-                <RefreshCw
-                  size={14}
-                  className={isFetching ? "animate-spin" : ""}
-                />
-                Refresh
-              </button>
-            </>
-          }
-        />
-      ) : (
-        <p role="status" className="text-xs text-cc-muted">
-          {isError
-            ? "Update failed"
-            : isFetching
-              ? "Updating..."
-              : "Updated " + lastUpdated}
-        </p>
-      )}
-      {/* Stage pills on the left, the attention toggle on the right: the
-          same pill row the Participants and Competency pages use. */}
+    <div className="min-w-0 space-y-3 pb-10">
+      <h1 className="sr-only">{embedded ? "Live shifts" : "Live monitor"}</h1>
+      {/* One row: which shifts, search, the rarer filters behind a button,
+          what needs attention, and when it last updated. */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
-          <PillTabs<typeof stageFilter>
-            label="Live shift status"
-            value={stageFilter}
-            onChange={setStageFilter}
-            options={(
-              [
-                { key: "all", label: "All shifts" },
-                { key: "active", label: "On shift" },
-                { key: "late", label: "Late clock-in" },
-                { key: "scheduled", label: "Scheduled" },
-                { key: "completed", label: "Completed" },
-              ] as const
-            ).map((option) => ({
-              ...option,
-              count: countsReady
-                ? option.key === "all"
-                  ? shifts.length
-                  : shifts.filter((s) => shiftStage(s) === option.key).length
-                : undefined,
-            }))}
-          />
+        <div className="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg p-0.5" style={{ background: "var(--cc-soft)" }} role="group" aria-label="Live shift status">
+          {(
+            [
+              { key: "all", label: "All shifts" },
+              { key: "active", label: "On shift" },
+              { key: "late", label: "Late clock-in" },
+              { key: "scheduled", label: "Scheduled" },
+              { key: "completed", label: "Completed" },
+            ] as const
+          ).map((option) => {
+            const on = stageFilter === option.key;
+            const count = countsReady
+              ? option.key === "all"
+                ? shifts.length
+                : shifts.filter((s) => shiftStage(s) === option.key).length
+              : undefined;
+            return (
+              <button
+                key={option.key}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setStageFilter(option.key)}
+                className="inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium transition-colors"
+                style={on ? { background: "var(--cc-surface)", color: "var(--cc-text)", boxShadow: "0 1px 2px rgba(0,0,0,0.08)" } : { color: "var(--cc-muted)" }}
+              >
+                {option.label}
+                {count ? <span className="tabular-nums" style={{ color: "var(--cc-muted)" }}>{count}</span> : null}
+              </button>
+            );
+          })}
         </div>
+        {externalSearch === undefined ? (
+          <SearchField
+            label="Search live shifts"
+            value={search}
+            onChange={setSearch}
+            placeholder="Search worker or participant"
+            className="sm:w-60"
+          />
+        ) : null}
+        <Popover>
+          <PopoverTrigger asChild>
+            <button type="button" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-cc-border bg-cc-surface px-3 text-sm font-medium text-cc-text transition-colors hover:bg-cc-soft">
+              <ListFilter size={14} /> Filter
+              {liveFilterCount > 0 && (
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold text-white" style={{ background: "var(--cc-cta)" }}>{liveFilterCount}</span>
+              )}
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-64 space-y-2 p-3">
+            <FilterSelect
+              label="Clock-in status"
+              value={clockInFilter}
+              onChange={(value) => setClockInFilter(value as typeof clockInFilter)}
+            >
+              <option value="all">Any clock-in status</option>
+              <option value="clocked_in">Clocked in</option>
+              <option value="not_clocked_in">Not clocked in</option>
+            </FilterSelect>
+            <FilterSelect
+              label="Shift duration"
+              value={durationFilter}
+              onChange={(value) => setDurationFilter(value as typeof durationFilter)}
+            >
+              <option value="all">Any duration</option>
+              <option value="short">Regular shifts</option>
+              <option value="long">Long shifts (6h+)</option>
+            </FilterSelect>
+            {availableTimeSlots.length > 0 ? (
+              <FilterSelect
+                label="Time of day"
+                value={timeOfDayFilter}
+                onChange={(value) =>
+                  setTimeOfDayFilter(value as typeof timeOfDayFilter)
+                }
+              >
+                <option value="all">Any time of day</option>
+                {availableTimeSlots.map((time) => (
+                  <option key={time} value={time}>
+                    {time.charAt(0).toUpperCase() + time.slice(1)}
+                  </option>
+                ))}
+              </FilterSelect>
+            ) : null}
+            <button
+              type="button"
+              className="text-xs font-semibold text-cc-plum underline-offset-4 hover:underline"
+              onClick={() => {
+                setStageFilter("all");
+                setFilter("all");
+                setDurationFilter("all");
+                setClockInFilter("all");
+                setTimeOfDayFilter("all");
+                setSearch("");
+                onSearchChange?.("");
+              }}
+            >
+              Clear filters
+            </button>
+          </PopoverContent>
+        </Popover>
         <button
           type="button"
           aria-pressed={filter === "attention"}
@@ -1217,7 +1264,7 @@ export default function CoordinatorLivePage({
             setFilter(filter === "attention" ? "all" : "attention")
           }
           className={
-            "inline-flex min-h-10 md:min-h-8 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium transition " +
+            "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition " +
             (filter === "attention"
               ? "bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200"
               : "text-cc-text hover:bg-cc-soft")
@@ -1226,7 +1273,7 @@ export default function CoordinatorLivePage({
             boxShadow: `inset 0 0 0 1px ${filter === "attention" ? "var(--cc-amber)" : BORDER}`,
           }}
         >
-          <AlertTriangle size={15} style={{ color: "var(--cc-amber)" }} />
+          <AlertTriangle size={14} style={{ color: "var(--cc-amber)" }} />
           Needs attention
           <span className="tabular-nums text-cc-muted">
             {countsReady
@@ -1239,73 +1286,33 @@ export default function CoordinatorLivePage({
               : "-"}
           </span>
         </button>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {externalSearch === undefined ? (
-          <SearchField
-            label="Search live shifts"
-            value={search}
-            onChange={setSearch}
-            placeholder="Search worker or participant"
-            className="sm:w-72"
-          />
-        ) : null}
-        <FilterSelect
-          label="Clock-in status"
-          value={clockInFilter}
-          onChange={(value) => setClockInFilter(value as typeof clockInFilter)}
-        >
-          <option value="all">Any clock-in status</option>
-          <option value="clocked_in">Clocked in</option>
-          <option value="not_clocked_in">Not clocked in</option>
-        </FilterSelect>
-        <FilterSelect
-          label="Shift duration"
-          value={durationFilter}
-          onChange={(value) => setDurationFilter(value as typeof durationFilter)}
-        >
-          <option value="all">Any duration</option>
-          <option value="short">Regular shifts</option>
-          <option value="long">Long shifts (6h+)</option>
-        </FilterSelect>
-        {availableTimeSlots.length > 0 ? (
-          <FilterSelect
-            label="Time of day"
-            value={timeOfDayFilter}
-            onChange={(value) =>
-              setTimeOfDayFilter(value as typeof timeOfDayFilter)
-            }
+        <div className="ml-auto flex items-center gap-2 text-xs text-cc-muted">
+          <span role="status">
+            {!countsReady
+              ? isError
+                ? "Shifts unavailable"
+                : "Loading shifts"
+              : filtered.length + " of " + shifts.length + " shifts"}
+          </span>
+          <span aria-hidden>·</span>
+          <span role="status">
+            {isError
+              ? "Update failed"
+              : isFetching
+                ? "Updating..."
+                : "Updated " + lastUpdated}
+          </span>
+          <button
+            type="button"
+            disabled={isFetching}
+            onClick={() => void refetch()}
+            aria-label="Refresh"
+            title="Refresh"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-cc-border bg-cc-surface text-cc-text transition-colors hover:bg-cc-soft disabled:opacity-50"
           >
-            <option value="all">Any time of day</option>
-            {availableTimeSlots.map((time) => (
-              <option key={time} value={time}>
-                {time.charAt(0).toUpperCase() + time.slice(1)}
-              </option>
-            ))}
-          </FilterSelect>
-        ) : null}
-        <button
-          type="button"
-          className={ghostClass}
-          onClick={() => {
-            setStageFilter("all");
-            setFilter("all");
-            setDurationFilter("all");
-            setClockInFilter("all");
-            setTimeOfDayFilter("all");
-            setSearch("");
-            onSearchChange?.("");
-          }}
-        >
-          Clear filters
-        </button>
-        <span className="ml-auto text-sm text-cc-muted" role="status">
-          {!countsReady
-            ? isError
-              ? "Shifts unavailable"
-              : "Loading shifts"
-            : filtered.length + " of " + shifts.length + " shifts"}
-        </span>
+            <RefreshCw size={14} className={isFetching ? "animate-spin" : ""} />
+          </button>
+        </div>
       </div>
       {isError ? (
         <LoadError onRetry={() => void refetch()}>

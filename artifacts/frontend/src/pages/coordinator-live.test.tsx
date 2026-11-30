@@ -113,9 +113,11 @@ it("puts attention items first and filters by shift stage", () => {
   expect(screen.getAllByTestId("live-card")).toHaveLength(1);
   expect(screen.getByText("Sam Worker")).toBeTruthy();
 });
-it("keeps completed shifts out of the current clocked-in filter and clears all filters", () => {
+it("keeps completed shifts out of the current clocked-in filter and clears all filters", async () => {
   renderLive();
-  fireEvent.change(screen.getByRole("combobox", { name: "Clock-in status" }), {
+  // The rarer filters sit behind the Filter button.
+  fireEvent.click(screen.getByRole("button", { name: /^Filter/ }));
+  fireEvent.change(await screen.findByRole("combobox", { name: "Clock-in status" }), {
     target: { value: "clocked_in" },
   });
   expect(screen.getAllByTestId("live-card")).toHaveLength(1);
@@ -123,13 +125,14 @@ it("keeps completed shifts out of the current clocked-in filter and clears all f
   fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
   expect(screen.getAllByTestId("live-card")).toHaveLength(4);
 });
-it("combines search and duration filters", () => {
+it("combines search and duration filters", async () => {
   renderLive();
   fireEvent.change(
     screen.getByRole("searchbox", { name: "Search live shifts" }),
     { target: { value: "Ben" } },
   );
-  fireEvent.change(screen.getByRole("combobox", { name: "Shift duration" }), {
+  fireEvent.click(screen.getByRole("button", { name: /^Filter/ }));
+  fireEvent.change(await screen.findByRole("combobox", { name: "Shift duration" }), {
     target: { value: "long" },
   });
   expect(screen.getAllByTestId("live-card")).toHaveLength(1);

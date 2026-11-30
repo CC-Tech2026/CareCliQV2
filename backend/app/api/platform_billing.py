@@ -69,7 +69,20 @@ async def get_signup_plans():
     except Exception as exc:
         logger.error("get_signup_plans failed: %s", exc)
         plans = []
-    return {"plans": plans}
+    from ..services import quill_credits
+
+    # Quill allowances from the same rules Quill enforces (env overrides
+    # included), so the plan cards can't promise a different amount.
+    quill = {}
+    for tier in (*ON_SALE_TIERS, "enterprise"):
+        person, org = quill_credits.plan_allowance(tier)
+        quill[tier] = {"person_credits": person, "org_credits": org}
+    pack_credits, pack_cents = quill_credits.pack()
+    return {
+        "plans": plans,
+        "quill": quill,
+        "quill_pack": {"credits": pack_credits, "price": pack_cents / 100},
+    }
 
 
 @router.post("/signup/checkout")
