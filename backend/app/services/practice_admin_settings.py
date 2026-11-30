@@ -65,6 +65,61 @@ def is_enabled(organization_id: Optional[str], *, use_cache: bool = True) -> boo
     return enabled
 
 
+def get_settings(organization_id: str) -> dict[str, Any]:
+    """The switch and role names as Settings shows them. Before migration
+    278 is applied this reads as off with the standard names."""
+    from .supabase_client import get_supabase_admin
+
+    try:
+        rows = (
+            get_supabase_admin()
+            .table("organizations")
+            .select("practice_admin_enabled, role_labels")
+            .eq("organization_id", organization_id)
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+    except Exception as exc:
+        logger.warning("practice_admin settings not read for %s: %s", organization_id, exc)
+        rows = []
+    row = rows[0] if rows else {}
+    custom = row.get("role_labels") if isinstance(row.get("role_labels"), Mapping) else {}
+    return {
+        "enabled": row.get("practice_admin_enabled") is True,
+        "custom_labels": dict(custom),
+        "labels": {role: role_label(role, custom) for role in DEFAULT_ROLE_LABELS},
+    }
+
+
+def save_settings(
+    organization_id: str,
+    *,
+    enabled: Optional[bool] = None,
+    role_labels: Any = None,
+) -> dict[str, Any]:
+    """Change the switch and/or the role names. Raises ValueError for a bad
+    label. Clears the cached switch so the change applies at once here."""
+    from .supabase_client import get_supabase_admin
+
+    update: dict[str, Any] = {}
+    if enabled is not None:
+        update["practice_admin_enabled"] = bool(enabled)
+    if role_labels is not None:
+        update["role_labels"] = clean_role_labels(role_labels)
+    if update:
+        (
+            get_supabase_admin()
+            .table("organizations")
+            .update(update)
+            .eq("organization_id", organization_id)
+            .execute()
+        )
+        forget(organization_id)
+    return get_settings(organization_id)
+
+
 def forget(organization_id: Optional[str] = None) -> None:
     if organization_id:
         _cache.pop(str(organization_id), None)

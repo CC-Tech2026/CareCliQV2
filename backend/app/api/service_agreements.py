@@ -8,7 +8,13 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 
-from ..core.access import get_user_id, get_user_organization_id, has_org_wide_access, is_managing_director
+from ..core.access import (
+    can_manage_intake,
+    get_user_id,
+    get_user_organization_id,
+    is_managing_director,
+    practice_admin_active,
+)
 from ..core.security import get_current_user
 from ..services import participant_intake_service, participant_service, service_agreement_service
 from ..services import service_agreement_document_service as documents
@@ -44,13 +50,14 @@ class ServiceAgreementSupportCreate(BaseModel):
     location: Optional[str] = None
 
 
+_DENIED = "Only support coordinators, practice coordinators and the managing director can manage service agreements."
+
+
 async def _require_coordinator_participant(participant_id: str, current_user: dict) -> dict:
-    if not has_org_wide_access(current_user):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only support coordinators can manage service agreements.",
-        )
-    participant = await participant_service.get_participant_by_id(participant_id, current_user)
+    """The participant, for the server's checks only (never returned)."""
+    if not can_manage_intake(current_user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=_DENIED)
+    participant = await participant_service.get_participant_for_office(participant_id, current_user)
     if not participant:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Participant not found.")
     return participant
@@ -85,14 +92,7 @@ async def add_service_agreement_support(
     body: ServiceAgreementSupportCreate,
     current_user: dict = Depends(get_current_user),
 ):
-    if not has_org_wide_access(current_user):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only support coordinators can manage service agreements.",
-        )
-    org_id = get_user_organization_id(current_user)
-    if not org_id:
-        raise HTTPException(status_code=403, detail="User must belong to an organization.")
+    org_id = _org_access(current_user)
     return await service_agreement_service.add_service_agreement_support(
         service_agreement_id, org_id, current_user, body.model_dump(exclude_none=True)
     )
@@ -130,8 +130,8 @@ class SignBody(BaseModel):
 
 
 def _org_access(current_user: dict) -> str:
-    if not has_org_wide_access(current_user):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only support coordinators can manage service agreements.")
+    if not can_manage_intake(current_user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=_DENIED)
     org_id = get_user_organization_id(current_user)
     if not org_id:
         raise HTTPException(status_code=403, detail="User must belong to an organization.")
@@ -149,9 +149,10 @@ def _clean(agreement: dict) -> dict:
 
 
 def _require_intake(intake_id: str, current_user: dict) -> str:
-    """Onboarding is the managing director's: only they manage an
+    """Onboarding is the managing director's (and, where the practice has
+    switched the role on, the practice coordinator's): only they manage an
     agreement that still belongs to an intake."""
-    if not is_managing_director(current_user):
+    if not (is_managing_director(current_user) or practice_admin_active(current_user)):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Managing Director access required.")
     org_id = _org_access(current_user)
     participant_intake_service.get_intake(intake_id, org_id)  # 404 when not this org's

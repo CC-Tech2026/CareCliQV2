@@ -15,7 +15,12 @@ from typing import Any, Literal, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 
-from ..core.access import get_user_organization_id, has_org_wide_access, is_managing_director
+from ..core.access import (
+    get_user_organization_id,
+    has_org_wide_access,
+    is_managing_director,
+    practice_admin_active,
+)
 from ..core.security import get_current_user
 from ..services import meet_greet_summary_service, participant_service
 from ..services import participant_intake_service as svc
@@ -32,6 +37,33 @@ def _require_md(current_user: dict) -> str:
     if not org_id:
         raise HTTPException(status_code=403, detail="Organization membership required.")
     return org_id
+
+
+def _require_board(current_user: dict) -> str:
+    """The onboarding board: the managing director, and the practice
+    coordinator (practice_admin) where the practice has switched the role on.
+    The Meet & Greet recording and its summary stay the director's."""
+    if practice_admin_active(current_user):
+        org_id = get_user_organization_id(current_user)
+        if org_id:
+            return org_id
+    return _require_md(current_user)
+
+
+# What was said at the Meet & Greet (the recording and the summary built
+# from it) is about the person's needs and history, so a practice
+# coordinator doesn't get it. The board itself works without it.
+_CONVERSATION_FIELDS = (
+    "meet_greet_summary",
+    "meet_greet_recording_path",
+    "meet_greet_recording_url",
+)
+
+
+def _for_viewer(row: Any, current_user: dict) -> Any:
+    if not isinstance(row, dict) or not practice_admin_active(current_user):
+        return row
+    return {k: v for k, v in row.items() if k not in _CONVERSATION_FIELDS}
 
 
 # ── Public referral form ─────────────────────────────────────────────────────
@@ -152,8 +184,8 @@ class IntakeCreateBody(BaseModel):
 
 @router.get("")
 async def list_intakes(current_user: dict = Depends(get_current_user)):
-    org_id = _require_md(current_user)
-    return svc.list_intakes(org_id)
+    org_id = _require_board(current_user)
+    return [_for_viewer(row, current_user) for row in svc.list_intakes(org_id)]
 
 
 @router.post("", status_code=201)
@@ -161,8 +193,8 @@ async def create_intake(body: IntakeCreateBody, current_user: dict = Depends(get
     """A new enquiry on the onboarding board. New participants join only
     through onboarding, so support coordinators can add one too; the
     managing director takes it from there."""
-    if is_managing_director(current_user):
-        org_id = _require_md(current_user)
+    if is_managing_director(current_user) or practice_admin_active(current_user):
+        org_id = _require_board(current_user)
     elif has_org_wide_access(current_user) and get_user_organization_id(current_user):
         org_id = get_user_organization_id(current_user)
     else:
@@ -183,8 +215,10 @@ async def create_intake(body: IntakeCreateBody, current_user: dict = Depends(get
 
 @router.patch("/{intake_id}")
 async def update_intake(intake_id: str, body: dict[str, Any], current_user: dict = Depends(get_current_user)):
-    org_id = _require_md(current_user)
-    return await svc.update_intake(intake_id, org_id, body, current_user)
+    org_id = _require_board(current_user)
+    if practice_admin_active(current_user) and any(k in body for k in _CONVERSATION_FIELDS):
+        raise HTTPException(status_code=403, detail="The Meet & Greet summary is the managing director's.")
+    return _for_viewer(await svc.update_intake(intake_id, org_id, body, current_user), current_user)
 
 
 @router.post("/{intake_id}/meet-greet/recording", status_code=201)

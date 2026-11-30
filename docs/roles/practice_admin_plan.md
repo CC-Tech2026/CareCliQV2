@@ -1,6 +1,14 @@
 # practice_admin role: mapping and plan
 
-Status: step 1 approved 2026-11-30 and built on branch `feat/roles-step1-admin-cleanup` (tests: `backend/tests/test_role_cleanup_step1.py`), including removal of `allied_health` (migration 277); on develop. Step 2 built 2026-11-30 on `feat/practice-admin-foundation` (migration 278, `access.py` helpers, `services/practice_admin_settings.py`, tests in `backend/tests/test_practice_admin_foundation.py`). Steps 3 onward not started. Written 2026-11-28 from a read of `develop` at 727eb484.
+Status: step 1 approved 2026-11-30 and built on branch `feat/roles-step1-admin-cleanup` (tests: `backend/tests/test_role_cleanup_step1.py`), including removal of `allied_health` (migration 277); on develop. Step 2 built 2026-11-30 on `feat/practice-admin-foundation` (migration 278, `access.py` helpers, `services/practice_admin_settings.py`, tests in `backend/tests/test_practice_admin_foundation.py`). Step 3, first part, built 2026-11-30 on the same branch (tests in `backend/tests/test_practice_admin_office_access.py`):
+- **Deny by default at sign-in level** (`core/security.py`, like the participant gate). A `practice_admin` token only works on the account paths (`/api/auth/me`, logout, refresh, password reset, own settings) and, while the switch is on, on the work paths in `PRACTICE_ADMIN_WORK_PATHS`. Every other endpoint is 403 before its own checks run, which settles the "door only rejects support workers" audit: those endpoints are never reached. A test lists every real route the work paths open, so a new route there needs review.
+- **Intake board:** list, add, update (`_require_board`). The Meet & Greet recording and summary stay with the director and are stripped from what a `practice_admin` sees. Activating an intake still needs a coordinator or director (`create_participant`).
+- **Service agreements:** all endpoints, including agreements still on an intake (coordinators still can't do those).
+- **Billing periods:** read.
+- **Participant lookup for office work:** `participant_service.get_participant_for_office`, org match only, for server-side checks; never returned to the caller.
+- **Invitations and role change** offer `practice_admin` only while the switch is on (read uncached).
+- **Settings endpoint** `GET/PUT /api/organization/practice-admin` (switch and role names; managing director changes them; clears the cache).
+Next in step 3: scheduling, the participant admin projection, due dates, the clinical grant, invoicing (needs open decisions 1, 2 and 4). Written 2026-11-28 from a read of `develop` at 727eb484.
 Source brief: "CareCliQ: Practice Coordinator Role for PBS Practices" design note.
 
 ---
@@ -291,6 +299,13 @@ Item 1 must be accepted before step 1 ships.
 Branch off `develop`. Dev first (carecliq-api-dev, carecliq-dev.pages.dev). Additive migrations only. Full suite every step.
 
 ## 8. Open decisions for you
+
+**Decided 2026-12-01:**
+- **1. Incidents:** none in v1.
+- **2. Scheduling:** whole organisation, not team-scoped. Book, reschedule, cancel and reassign practitioner sessions; view every practitioner's calendar and availability; see which participants are allocated to which practitioner; see workload and appointment spread; see participant details relevant to scheduling (the admin projection, no clinical fields).
+- **3. Quill:** none in v1.
+- **4. Alerts:** new referrals, invoice problems, plan and BSP due dates. Not agreement expiry.
+- **Three levels, as the user described them:** Practice Coordinator = `practice_admin` (above). PBS Practitioner = own appointments and availability, assigned participants, session outcomes and clinical documentation, own caseload (open decision 7; today closest to `support_coordinator`). Practice Manager = organisational oversight, managing practitioners and admin users, reporting, compliance, settings (today the `managing_director`).
 
 1. Incidents: should `practice_admin` see incident lists (without restrictive-practice detail) for reporting deadlines, or nothing?
 2. Scheduling scope: practitioner sessions only, or support worker shifts too? If shifts too, does a `practice_admin` see the whole org's roster, or a team like coordinators (`get_coordinator_team_ids`)?

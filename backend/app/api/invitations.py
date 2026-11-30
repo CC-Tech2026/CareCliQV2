@@ -68,9 +68,22 @@ def _check_lookup_rate_limit(ip: str) -> None:
 COORDINATOR_ROLES = frozenset({"support_coordinator", "managing_director"})
 VALID_INVITE_ROLES = ("support_worker", "support_coordinator")
 
+
+def invite_roles_for(org_id: str | None) -> tuple[str, ...]:
+    """Roles this organisation can invite or move someone into. The practice
+    coordinator (practice_admin) only while the organisation's switch is on;
+    read fresh, not from the minute-long cache, since this grants a role."""
+    from ..services import practice_admin_settings
+
+    if practice_admin_settings.is_enabled(org_id, use_cache=False):
+        return (*VALID_INVITE_ROLES, "practice_admin")
+    return VALID_INVITE_ROLES
+
+
 _INVITE_ROLE_TO_ACCOUNT_TYPE: dict[str, str] = {
     "support_worker":     "independent_worker",
     "support_coordinator": "small_provider",
+    "practice_admin":     "small_provider",
     # Only ever inserted by the Stripe signup webhook (platform_billing_service),
     # never reachable through POST /invitations/create — VALID_INVITE_ROLES there
     # deliberately doesn't include this, so an existing org can't invite a second MD.
@@ -181,10 +194,11 @@ async def create_invite(
             detail="You must belong to an organization to invite staff",
         )
 
-    if body.role not in VALID_INVITE_ROLES:
+    allowed_roles = invite_roles_for(org_id)
+    if body.role not in allowed_roles:
         raise HTTPException(
             status_code=400,
-            detail=f"Invalid role. Must be one of: {', '.join(VALID_INVITE_ROLES)}",
+            detail=f"Invalid role. Must be one of: {', '.join(allowed_roles)}",
         )
 
     if body.onboarding_id:
@@ -899,7 +913,7 @@ async def update_member_role(
 
     org_id = current_user.get("organization_id")
     new_role = (body or {}).get("role")
-    if new_role not in VALID_INVITE_ROLES:
+    if new_role not in invite_roles_for(org_id):
         raise HTTPException(status_code=400, detail=f"Invalid role: {new_role}")
 
     try:

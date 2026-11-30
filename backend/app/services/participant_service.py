@@ -16,6 +16,7 @@ from ..core.access import (
     is_managing_director,
     is_support_worker,
     owner_payload,
+    practice_admin_active,
     user_id,
     organization_id,
 )
@@ -326,6 +327,50 @@ async def get_participant_validation_context(
     except Exception:
         logger.warning("get_participant_validation_context failed for %s", participant_id, exc_info=True)
         return {}
+
+
+async def get_participant_for_office(
+    participant_id: str,
+    current_user: Optional[dict],
+) -> Optional[dict]:
+    """The participant row for office work (service agreements, billing).
+
+    Coordinators and the managing director get exactly what
+    get_participant_by_id gives them. An active practice_admin gets the row
+    when it belongs to their organisation: they have no assignment, and
+    get_participant_by_id (which also opens clinical reads) rightly refuses
+    them. The row is for the server's own checks; endpoints must not send it
+    back to a practice_admin, since it holds clinical fields.
+    """
+    if not practice_admin_active(current_user):
+        return await get_participant_by_id(participant_id, current_user)
+    org = organization_id(current_user)
+    if not participant_id or not org:
+        return None
+    try:
+        rows = (
+            get_supabase_admin()
+            .table(TABLE)
+            .select("*")
+            .eq("id", participant_id)
+            .eq("organization_id", org)
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+    except Exception as exc:
+        logger.warning("Office participant lookup failed for %s: %s", participant_id, exc)
+        return None
+    if not rows:
+        return None
+    await log_participant_read(
+        participant_id,
+        user_id=user_id(current_user),
+        organization_id=org,
+        purpose="Office access (agreements and billing)",
+    )
+    return rows[0]
 
 
 async def get_participant_by_id(

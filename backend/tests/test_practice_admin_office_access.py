@@ -1,0 +1,301 @@
+"""Step 3 of docs/roles/practice_admin_plan.md: the practice coordinator
+(practice_admin) is denied by default at sign-in level, and gets intake,
+service agreements and billing periods only while the organisation's switch
+is on, without the Meet & Greet conversation or clinical records. Existing
+roles keep exactly what they had.
+"""
+from __future__ import annotations
+
+import asyncio
+import re
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from fastapi import HTTPException
+
+from backend.app.core import security
+from backend.app.services import practice_admin_settings as pas
+
+ORG_A = "00000000-0000-4000-8000-00000000000a"
+
+PADMIN = {"sub": "pa-1", "role": "practice_admin", "organization_id": ORG_A}
+COORD = {"sub": "co-1", "role": "support_coordinator", "organization_id": ORG_A}
+MD = {"sub": "md-1", "role": "managing_director", "organization_id": ORG_A}
+WORKER = {"sub": "sw-1", "role": "support_worker", "organization_id": ORG_A}
+
+
+@pytest.fixture(autouse=True)
+def _clear_switch_cache():
+    pas.forget()
+    yield
+    pas.forget()
+
+
+def _switch(on: bool):
+    return patch.object(pas, "is_enabled", return_value=on)
+
+
+def _run(coro):
+    return asyncio.run(coro)
+
+
+# ── Deny by default at the door ──────────────────────────────────────────
+
+
+def _concrete(path: str) -> str:
+    return re.sub(r"\{[^}]+\}", "x-1", path)
+
+
+def _app_paths() -> set[str]:
+    from backend.app.main import app
+
+    return {getattr(r, "path", "") for r in app.routes if getattr(r, "path", "").startswith("/api/")}
+
+
+# Every real route a practice_admin can reach once the switch is on. A new
+# route under these prefixes fails this test until someone checks that it
+# guards itself with the access.can_* helpers, then adds it here.
+EXPECTED_WORK_ROUTES = {
+    "/api/participant-intakes",
+    "/api/participant-intakes/public/{org_id}",
+    "/api/participant-intakes/{intake_id}",
+    "/api/participant-intakes/{intake_id}/meet-greet/recording",
+    "/api/participant-intakes/{intake_id}/meet-greet/summary",
+    "/api/participant-intakes/{intake_id}/meet-greet/summary/lines/{line_id}",
+    "/api/participant-intakes/by-participant/{participant_id}/meet-greet-summary",
+    "/api/participant-intakes/{intake_id}/service-agreements",
+    "/api/participant-intakes/{intake_id}/service-agreements/drafts",
+    "/api/participants/{participant_id}/service-agreements",
+    "/api/participants/{participant_id}/service-agreements/drafts",
+    "/api/service-agreements/{service_agreement_id}/supports",
+    "/api/service-agreements/{agreement_id}",
+    "/api/service-agreements/{agreement_id}/send",
+    "/api/service-agreements/{agreement_id}/sign",
+    "/api/service-agreements/{agreement_id}/esign",
+    "/api/service-agreements/{agreement_id}/document",
+    "/api/participants/{participant_id}/billing-periods",
+    "/api/participants/{participant_id}/billing-periods/current",
+}
+
+
+def test_only_reviewed_routes_open_to_practice_admin():
+    opened = {p for p in _app_paths() if security.practice_admin_work_path(_concrete(p))}
+    # Public sign-agreement routes may share a prefix; only flag unexpected ones.
+    assert opened - EXPECTED_WORK_ROUTES == set(), opened - EXPECTED_WORK_ROUTES
+
+
+@pytest.mark.parametrize("path", [
+    "/api/participants",
+    "/api/participants/x-1",
+    "/api/sessions/x-1",
+    "/api/incidents",
+    "/api/medications/x-1",
+    "/api/compliance/report",
+    "/api/chatbox/message",
+    "/api/payroll-export/xero",
+    "/api/invitations/create",
+    "/api/organization/practice-admin",
+    "/api/participants/x-1/documents",
+])
+def test_clinical_and_director_paths_stay_closed_even_with_switch_on(path):
+    with _switch(True):
+        assert _run(security.practice_admin_may_call(path, PADMIN)) is False
+
+
+def test_work_paths_need_the_switch():
+    path = "/api/participants/x-1/service-agreements"
+    with _switch(True):
+        assert _run(security.practice_admin_may_call(path, PADMIN)) is True
+    with _switch(False):
+        assert _run(security.practice_admin_may_call(path, PADMIN)) is False
+
+
+def test_account_paths_work_with_switch_off():
+    with _switch(False):
+        for path in ("/api/auth/me", "/api/auth/logout", "/api/users/me/change-password"):
+            assert _run(security.practice_admin_may_call(path, PADMIN)) is True
+
+
+def _gate_client():
+    from fastapi import Depends, FastAPI
+    from fastapi.testclient import TestClient
+
+    from backend.app.core.security import get_current_user, get_optional_user
+
+    app = FastAPI()
+
+    @app.get("/api/participant-intakes")
+    async def intakes(user: dict = Depends(get_current_user)):
+        return {"ok": True}
+
+    @app.get("/api/sessions/s-1")
+    async def session(user: dict = Depends(get_current_user)):
+        return {"ok": True}
+
+    @app.get("/api/public-thing")
+    async def optional(user=Depends(get_optional_user)):
+        return {"user": bool(user)}
+
+    return TestClient(app)
+
+
+def _token(role):
+    return {"Authorization": f"Bearer {security.create_access_token({'sub': 'u-x', 'role': role, 'organization_id': ORG_A})}"}
+
+
+def test_gate_end_to_end():
+    client = _gate_client()
+    with _switch(True):
+        assert client.get("/api/participant-intakes", headers=_token("practice_admin")).status_code == 200
+        assert client.get("/api/sessions/s-1", headers=_token("practice_admin")).status_code == 403
+        assert client.get("/api/public-thing", headers=_token("practice_admin")).json() == {"user": False}
+    with _switch(False):
+        assert client.get("/api/participant-intakes", headers=_token("practice_admin")).status_code == 403
+    # Other roles never consult the switch.
+    with patch.object(pas, "is_enabled", side_effect=AssertionError("not for this role")):
+        for role in ("support_coordinator", "managing_director", "support_worker"):
+            assert client.get("/api/sessions/s-1", headers=_token(role)).status_code == 200
+
+
+# ── Intake board ─────────────────────────────────────────────────────────
+
+
+def test_board_access():
+    from backend.app.api import participant_intake as api
+
+    with _switch(True):
+        assert api._require_board(PADMIN) == ORG_A
+        assert api._require_board(MD) == ORG_A
+        with pytest.raises(HTTPException):
+            api._require_board(COORD)
+    with _switch(False):
+        with pytest.raises(HTTPException):
+            api._require_board(PADMIN)
+
+
+def test_meet_greet_conversation_hidden_from_practice_admin_only():
+    from backend.app.api import participant_intake as api
+
+    row = {"id": "i-1", "full_name": "A", "meet_greet_summary": {"x": 1},
+           "meet_greet_recording_path": "p", "meet_greet_recording_url": "u", "meet_greet_notes": "n"}
+    with _switch(True):
+        shown = api._for_viewer(row, PADMIN)
+        assert not set(api._CONVERSATION_FIELDS) & set(shown)
+        assert shown["meet_greet_notes"] == "n"
+        assert api._for_viewer(row, MD) == row
+
+
+def test_practice_admin_cannot_write_the_summary():
+    from backend.app.api import participant_intake as api
+
+    with _switch(True), patch.object(api.svc, "update_intake", new=AsyncMock()) as upd:
+        with pytest.raises(HTTPException) as exc:
+            _run(api.update_intake("i-1", {"meet_greet_summary": {}}, PADMIN))
+        assert exc.value.status_code == 403
+        upd.assert_not_called()
+
+
+def test_meet_greet_recording_and_summary_stay_with_the_director():
+    from backend.app.api import participant_intake as api
+
+    with _switch(True):
+        with pytest.raises(HTTPException):
+            _run(api.summarise_meet_greet("i-1", PADMIN))
+        with pytest.raises(HTTPException):
+            _run(api.participant_meet_greet_summary("p-1", PADMIN))
+
+
+# ── Service agreements and billing ───────────────────────────────────────
+
+
+def test_service_agreement_gates():
+    from backend.app.api import service_agreements as api
+
+    with _switch(True), patch.object(api.participant_intake_service, "get_intake", return_value={}):
+        assert api._org_access(PADMIN) == ORG_A
+        assert api._require_intake("i-1", PADMIN) == ORG_A
+        assert api._org_access(COORD) == ORG_A
+        with pytest.raises(HTTPException):
+            api._require_intake("i-1", COORD)  # unchanged: intakes are the director's
+        with pytest.raises(HTTPException):
+            api._org_access(WORKER)
+    with _switch(False):
+        with pytest.raises(HTTPException):
+            api._org_access(PADMIN)
+
+
+def test_office_lookup_is_org_scoped_for_practice_admin():
+    from backend.app.services import participant_service as ps
+
+    query = MagicMock()
+    query.select.return_value = query
+    query.eq.return_value = query
+    query.limit.return_value = query
+    query.execute.return_value = MagicMock(data=[{"id": "p-1", "organization_id": ORG_A}])
+    client = MagicMock()
+    client.table.return_value = query
+    with _switch(True), patch.object(ps, "get_supabase_admin", return_value=client), \
+            patch.object(ps, "log_participant_read", new=AsyncMock()), \
+            patch.object(ps, "get_participant_by_id", new=AsyncMock()) as full:
+        assert _run(ps.get_participant_for_office("p-1", PADMIN))["id"] == "p-1"
+        full.assert_not_called()
+        query.eq.assert_any_call("organization_id", ORG_A)
+        _run(ps.get_participant_for_office("p-1", COORD))
+        full.assert_awaited_once_with("p-1", COORD)
+
+
+def test_billing_gate():
+    from backend.app.api import billing_periods as api
+
+    with _switch(False), patch.object(api.participant_service, "get_participant_for_office", new=AsyncMock()):
+        with pytest.raises(HTTPException):
+            _run(api._require_coordinator_participant("p-1", PADMIN))
+    with _switch(True), patch.object(
+        api.participant_service, "get_participant_for_office", new=AsyncMock(return_value={"id": "p-1"})
+    ):
+        assert _run(api._require_coordinator_participant("p-1", PADMIN)) == {"id": "p-1"}
+
+
+# ── Invitations and settings ─────────────────────────────────────────────
+
+
+def test_practice_admin_offered_only_when_switched_on():
+    from backend.app.api import invitations
+
+    with _switch(True):
+        assert "practice_admin" in invitations.invite_roles_for(ORG_A)
+    with _switch(False):
+        assert invitations.invite_roles_for(ORG_A) == invitations.VALID_INVITE_ROLES
+    assert invitations._INVITE_ROLE_TO_ACCOUNT_TYPE["practice_admin"] == "small_provider"
+
+
+def test_only_the_director_changes_the_setting():
+    from backend.app.api import practice_admin_settings as api
+
+    body = api.PracticeAdminSettingsBody(enabled=True)
+    with patch.object(pas, "save_settings") as save:
+        with pytest.raises(HTTPException) as exc:
+            _run(api.change_practice_admin_setting(body, COORD))
+        assert exc.value.status_code == 403
+        save.assert_not_called()
+    with pytest.raises(HTTPException):
+        _run(api.practice_admin_setting(PADMIN))
+
+
+def test_bad_label_is_a_422():
+    from backend.app.api import practice_admin_settings as api
+
+    body = api.PracticeAdminSettingsBody(role_labels={"practice_admin": "x" * 41})
+    with patch.object(pas, "get_settings", return_value={}):
+        with pytest.raises(HTTPException) as exc:
+            _run(api.change_practice_admin_setting(body, MD))
+    assert exc.value.status_code == 422
+
+
+def test_saving_clears_the_cached_switch():
+    client = MagicMock()
+    with patch("backend.app.services.supabase_client.get_supabase_admin", return_value=client), \
+            patch.object(pas, "get_settings", return_value={}), \
+            patch.object(pas, "forget") as forget:
+        pas.save_settings(ORG_A, enabled=False)
+    forget.assert_called_once_with(ORG_A)

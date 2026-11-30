@@ -1,4 +1,5 @@
 import asyncio
+import re
 from datetime import datetime, timedelta
 from typing import Optional
 from jose import JWTError, jwt
@@ -35,6 +36,48 @@ def participant_may_call(path: str) -> bool:
     if path in PARTICIPANT_ALLOWED_EXACT_PATHS:
         return True
     return any(path == p.rstrip("/") or path.startswith(p) for p in PARTICIPANT_ALLOWED_PATH_PREFIXES)
+
+
+# practice_admin (office staff in a PBS practice, docs/roles/practice_admin_plan.md)
+# is denied by default too. Many endpoints only turn support workers away at
+# the door, so without this a practice_admin would pass them as office staff
+# and could reach clinical records. A path is opened here only once its
+# endpoints check the role themselves (access.can_* helpers).
+# Signed in with the organisation's switch off, only these work, so the app
+# can say why there's nothing to see.
+PRACTICE_ADMIN_ACCOUNT_PATH_PREFIXES = (
+    "/api/auth/me",
+    "/api/auth/logout",
+    "/api/auth/supabase-refresh",
+    "/api/auth/password-reset/",
+)
+PRACTICE_ADMIN_ACCOUNT_EXACT_PATHS = PARTICIPANT_ALLOWED_EXACT_PATHS
+PRACTICE_ADMIN_WORK_PATHS = tuple(re.compile(p) for p in (
+    r"^/api/participant-intakes(/|$)",
+    r"^/api/service-agreements/",
+    r"^/api/participants/[^/]+/service-agreements(/|$)",
+    r"^/api/participants/[^/]+/billing-periods(/|$)",
+))
+
+
+def practice_admin_account_path(path: str) -> bool:
+    if path in PRACTICE_ADMIN_ACCOUNT_EXACT_PATHS:
+        return True
+    return any(path == p.rstrip("/") or path.startswith(p) for p in PRACTICE_ADMIN_ACCOUNT_PATH_PREFIXES)
+
+
+def practice_admin_work_path(path: str) -> bool:
+    return any(p.match(path) for p in PRACTICE_ADMIN_WORK_PATHS)
+
+
+async def practice_admin_may_call(path: str, payload: dict) -> bool:
+    if practice_admin_account_path(path):
+        return True
+    if not practice_admin_work_path(path):
+        return False
+    from ..services import practice_admin_settings
+
+    return await asyncio.to_thread(practice_admin_settings.is_enabled, payload.get("organization_id"))
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -114,6 +157,11 @@ async def get_current_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Participants Portal accounts can't access this.",
         )
+    if payload.get("role") == "practice_admin" and not await practice_admin_may_call(request.url.path, payload):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your role doesn't have access to this.",
+        )
     _count_ai_use_as(payload)
     return payload
 
@@ -141,6 +189,8 @@ async def get_optional_user(
     if not payload or not is_sign_in_token(payload):
         return None
     if payload.get("role") == "participant" and not participant_may_call(request.url.path):
+        return None
+    if payload.get("role") == "practice_admin" and not await practice_admin_may_call(request.url.path, payload):
         return None
     # A signed-out session's token is anonymous here too, as in get_current_user.
     if payload.get("jti") and not await _session_is_active(payload.get("jti")):
