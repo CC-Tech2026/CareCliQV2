@@ -3,6 +3,7 @@ import { Check, Loader2, ExternalLink } from "lucide-react";
 import { apiFetch } from "@/lib/api-fetch";
 import { useToast } from "@/hooks/use-toast";
 import { HubLayout } from "@/components/layout/HubLayout";
+import { formatPlanPrice, usePlanPrices } from "@/components/get-started/plan-prices";
 
 const PLUM = "var(--cc-plum)";
 const CORAL = "var(--cc-coral)";
@@ -37,6 +38,7 @@ export default function PlatformBilling() {
   const [status, setStatus] = useState<SubscriptionStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<"portal" | PlanTier | null>(null);
+  const livePrices = usePlanPrices();
 
   useEffect(() => {
     let cancelled = false;
@@ -98,10 +100,21 @@ export default function PlatformBilling() {
         throw new Error(typeof body.detail === "string" ? body.detail : "Could not start checkout.");
       }
       const data = await res.json();
+      if (data.changed) {
+        // An existing subscription was moved to the new plan; no checkout.
+        setStatus((s) => (s ? { ...s, plan_tier: tier } : s));
+        toast({
+          title: "Plan changed",
+          description: "The difference is prorated on your next invoice.",
+        });
+        setBusy(null);
+        return;
+      }
+      if (!data.checkout_url) throw new Error("Could not start checkout.");
       window.location.href = data.checkout_url;
     } catch (err) {
       toast({
-        title: "Couldn't start checkout",
+        title: "Couldn't change plan",
         description: err instanceof Error ? err.message : "Please try again.",
         variant: "destructive",
       });
@@ -190,8 +203,8 @@ export default function PlatformBilling() {
                   {seats}
                 </p>
                 <div className="mt-3 flex items-baseline gap-1">
-                  <span className="text-2xl font-black" style={{ color: TEXT }}>${price}</span>
-                  <span className="text-[12px] font-bold" style={{ color: MUTED }}>/mo</span>
+                  <span className="text-2xl font-black" style={{ color: TEXT }}>{formatPlanPrice(livePrices.priceFor(tier, price))}</span>
+                  <span className="text-[12px] font-bold" style={{ color: MUTED }}>/mo {livePrices.gstSuffix(tier)}</span>
                 </div>
                 <button
                   type="button"
