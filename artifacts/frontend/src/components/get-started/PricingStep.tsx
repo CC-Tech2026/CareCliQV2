@@ -4,6 +4,7 @@ import { ArrowRight, Building2, Check, Loader2, Users } from "lucide-react";
 import { apiFetch } from "@/lib/api-fetch";
 import { useToast } from "@/hooks/use-toast";
 import { SIGNATURE, INK, QUIET_INK, RULE, PAPER, DISPLAY_FONT, GetStartedShell, Reveal } from "./shared";
+import { formatPlanPrice, perUserLine, usePlanPrices } from "./plan-prices";
 
 type AbbrevStatus = "idle" | "checking" | "available" | "taken" | "invalid";
 
@@ -42,15 +43,17 @@ function useOrgAbbrev() {
 // choose from TIERS below.
 export type PlanTier = "micro" | "small" | "medium";
 
-/** The plans on sale. Prices are shown here only: what's charged is the
- * Stripe price with the lookup key "<tier>_monthly", so change both. */
+/** The plans on sale. What's charged is the Stripe price with the lookup key
+ * "<tier>_monthly"; the page shows that live amount (usePlanPrices), and
+ * `price` here is only the fallback when Stripe can't be reached. */
 export const TIERS: Array<{
   tier: PlanTier;
   name: string;
   icon: typeof Users;
   range: string;
   price: number;
-  perPerson?: string;
+  /** Largest team on the plan, for the per-user line. */
+  maxUsers: number;
   note: string;
 }> = [
   {
@@ -59,7 +62,7 @@ export const TIERS: Array<{
     icon: Users,
     range: "1 to 25 users",
     price: 280,
-    perPerson: "$11.20 per user with 25 users",
+    maxUsers: 25,
     note: "For a sole trader or a growing team managing its shifts, staff and participants.",
   },
   {
@@ -68,7 +71,7 @@ export const TIERS: Array<{
     icon: Building2,
     range: "26 to 55 users",
     price: 680,
-    perPerson: "$12.36 per user with 55 users",
+    maxUsers: 55,
     note: "For an established provider with several coordinators and a larger workforce.",
   },
 ];
@@ -94,6 +97,7 @@ export function PricingStep({ recommendedTier }: Props) {
   const { toast } = useToast();
   const [busyTier, setBusyTier] = useState<PlanTier | null>(null);
   const orgAbbrev = useOrgAbbrev();
+  const livePrices = usePlanPrices();
 
   async function handleChoose(tier: PlanTier) {
     if (busyTier) return;
@@ -146,7 +150,7 @@ export function PricingStep({ recommendedTier }: Props) {
           </h1>
           <p className="mt-3 max-w-xl text-[16px] leading-relaxed" style={{ color: QUIET_INK }}>
             Pick the plan sized to your team. Every plan runs the same platform, so there's nothing
-            to upgrade into later. Prices exclude GST.
+            to upgrade into later.{livePrices.gstSuffix(TIERS[0].tier) === "+ GST" ? " Prices exclude GST." : " Prices include GST."}
           </p>
         </Reveal>
 
@@ -211,8 +215,9 @@ export function PricingStep({ recommendedTier }: Props) {
           className="grid grid-cols-1 md:grid-cols-2 rounded-[24px] overflow-hidden transition-opacity duration-500"
           style={{ border: `1px solid ${RULE}`, opacity: abbrevReady ? 1 : 0.55 }}
         >
-          {TIERS.map(({ tier, name, range, price, perPerson, note }, i) => {
+          {TIERS.map(({ tier, name, range, price: fallbackPrice, maxUsers, note }, i) => {
             const isRecommended = recommendedTier === tier;
+            const price = livePrices.priceFor(tier, fallbackPrice);
             return (
               <div
                 key={tier}
@@ -231,14 +236,14 @@ export function PricingStep({ recommendedTier }: Props) {
                 </p>
                 <p className="mt-4 flex items-baseline gap-1.5">
                   <span className="text-[40px] leading-none font-bold tracking-tight tabular-nums" style={{ color: INK, fontFamily: DISPLAY_FONT }}>
-                    ${price}
+                    {formatPlanPrice(price)}
                   </span>
                   <span className="text-[14px]" style={{ color: QUIET_INK }}>
-                    / month + GST
+                    / month {livePrices.gstSuffix(tier)}
                   </span>
                 </p>
                 <p className="mt-2 text-[13px] min-h-[20px]" style={{ color: QUIET_INK }}>
-                  {perPerson ?? ""}
+                  {perUserLine(price, maxUsers)}
                 </p>
                 <p className="mt-2 flex-1 text-[14px] leading-relaxed" style={{ color: INK }}>
                   {note}

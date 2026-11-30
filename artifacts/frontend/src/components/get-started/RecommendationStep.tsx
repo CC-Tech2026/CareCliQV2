@@ -2,6 +2,7 @@ import { SIGNATURE, INK, QUIET_INK, RULE, DISPLAY_FONT, GetStartedShell, Primary
 import type { Answers } from "./shared";
 import { profileSentence } from "./QuestionnaireStep";
 import { TIERS, type PlanTier } from "./PricingStep";
+import { formatPlanPrice, usePlanPrices } from "./plan-prices";
 
 function recommendTier(teamSize: Answers["teamSize"]): { tier: PlanTier; note?: string } {
   switch (teamSize) {
@@ -42,6 +43,7 @@ export function RecommendationStep({ answers, onContinueWithPlan }: Props) {
   const { tier, note } = recommendTier(answers.teamSize);
   const plan = TIERS.find((t) => t.tier === tier)!;
   const sentence = profileSentence(answers);
+  const livePrices = usePlanPrices();
 
   const reasons = [
     `${plan.name} is sized for ${plan.range.toLowerCase()}.`,
@@ -74,10 +76,10 @@ export function RecommendationStep({ answers, onContinueWithPlan }: Props) {
           <Reveal delay={400}>
             <p className="mt-6 flex items-baseline gap-2 flex-wrap" style={{ color: INK }}>
               <span className="text-[40px] font-bold tracking-tight tabular-nums" style={{ fontFamily: DISPLAY_FONT }}>
-                ${plan.price}
+                {formatPlanPrice(livePrices.priceFor(tier, plan.price))}
               </span>
               <span className="text-[15px]" style={{ color: QUIET_INK }}>
-                a month + GST, after your free first month
+                a month {livePrices.gstSuffix(tier)}, after your free first month
               </span>
             </p>
           </Reveal>

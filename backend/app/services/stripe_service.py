@@ -50,6 +50,43 @@ def _price_id_for_tier(plan_tier: str) -> str:
     return prices.data[0].id
 
 
+_PLAN_PRICE_CACHE: dict[str, Any] = {"at": None, "plans": None}
+_PLAN_PRICE_TTL = timedelta(minutes=5)
+
+
+def get_plan_prices(plan_tiers: tuple[str, ...]) -> list[dict[str, Any]]:
+    """What checkout will charge for each tier, read from the same Stripe
+    prices (by lookup key) that create_signup_checkout_session uses, so the
+    plans page can never show a different figure from Stripe's checkout.
+    Cached for a few minutes because the page is public."""
+    now = datetime.now(timezone.utc)
+    cached_at = _PLAN_PRICE_CACHE["at"]
+    if cached_at and now - cached_at < _PLAN_PRICE_TTL and _PLAN_PRICE_CACHE["plans"] is not None:
+        return [p for p in _PLAN_PRICE_CACHE["plans"] if p["tier"] in plan_tiers]
+
+    lookup_keys = [_LOOKUP_KEY_BY_TIER[t] for t in plan_tiers if t in _LOOKUP_KEY_BY_TIER]
+    prices = stripe.Price.list(lookup_keys=lookup_keys, active=True, limit=len(lookup_keys) or 1)
+    by_key = {p.lookup_key: p for p in prices.data}
+    plans: list[dict[str, Any]] = []
+    for tier in plan_tiers:
+        price = by_key.get(_LOOKUP_KEY_BY_TIER.get(tier, ""))
+        if price is None or price.unit_amount is None:
+            continue
+        recurring = price.recurring
+        plans.append({
+            "tier": tier,
+            "amount": price.unit_amount / 100,
+            "currency": (price.currency or "aud").upper(),
+            # "exclusive" means GST is added on top at checkout; "inclusive"
+            # means the amount already contains it.
+            "tax_behavior": price.tax_behavior or "unspecified",
+            "interval": recurring.interval if recurring else None,
+        })
+    _PLAN_PRICE_CACHE["at"] = now
+    _PLAN_PRICE_CACHE["plans"] = plans
+    return plans
+
+
 def _tier_for_price(price_id: str) -> Optional[str]:
     # stripe-python 15.x resource objects (Price, Subscription, Session, ...)
     # are no longer dict subclasses - .get() raises on them. .to_dict()
@@ -179,6 +216,61 @@ def create_checkout_session(
     if not session.url:
         raise RuntimeError("Stripe did not return a Checkout URL")
     return session.url
+
+
+_LIVE_SUBSCRIPTION_STATUSES = ("trialing", "active", "past_due", "unpaid", "incomplete")
+
+
+def _live_subscription(customer_id: str) -> Optional[dict[str, Any]]:
+    """The organisation's current (not cancelled) subscription, if any."""
+    subs = stripe.Subscription.list(customer=customer_id, status="all", limit=10)
+    for sub in subs.data:
+        sub_dict = sub.to_dict()
+        if sub_dict.get("status") in _LIVE_SUBSCRIPTION_STATUSES:
+            return sub_dict
+    return None
+
+
+def change_plan(*, organization_id: str, plan_tier: str) -> bool:
+    """Moves an organisation that already pays onto another plan by swapping
+    the price on its existing subscription, so it's never charged for two
+    subscriptions. Stripe prorates the difference on the next invoice, and a
+    trial keeps running. Returns False when there's no live subscription to
+    change (the caller then starts a new Checkout)."""
+    supabase = get_supabase_admin()
+    rows = (
+        supabase.table("organizations")
+        .select("stripe_customer_id")
+        .eq("organization_id", organization_id)
+        .limit(1)
+        .execute()
+    ).data or []
+    customer_id = rows[0].get("stripe_customer_id") if rows else None
+    if not customer_id:
+        return False
+    subscription = _live_subscription(customer_id)
+    if not subscription:
+        return False
+    items = ((subscription.get("items") or {}).get("data") or [])
+    if not items:
+        return False
+    price_id = _price_id_for_tier(plan_tier)
+    if (items[0].get("price") or {}).get("id") == price_id:
+        return True
+    updated = stripe.Subscription.modify(
+        subscription["id"],
+        items=[{"id": items[0]["id"], "price": price_id}],
+        proration_behavior="create_prorations",
+        metadata={**(subscription.get("metadata") or {}), "plan_tier": plan_tier},
+    ).to_dict()
+    # The customer.subscription.updated webhook syncs this too; writing it
+    # now means the billing page shows the new plan straight away.
+    supabase.table("organizations").update({
+        "plan_tier": plan_tier,
+        "stripe_subscription_id": updated.get("id"),
+        "subscription_status": updated.get("status"),
+    }).eq("organization_id", organization_id).execute()
+    return True
 
 
 def create_quill_topup_checkout(

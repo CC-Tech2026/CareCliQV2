@@ -58,6 +58,20 @@ async def check_signup_org_abbrev(value: str):
 ON_SALE_TIERS = ("small", "medium")
 
 
+@router.get("/signup/plans")
+async def get_signup_plans():
+    """Public - the price Stripe checkout will charge for each plan on sale,
+    so /get-started and the billing settings page show the same figure as
+    checkout. An empty list means Stripe couldn't be reached; the page then
+    falls back to its built-in figures."""
+    try:
+        plans = stripe_service.get_plan_prices(ON_SALE_TIERS)
+    except Exception as exc:
+        logger.error("get_signup_plans failed: %s", exc)
+        plans = []
+    return {"plans": plans}
+
+
 @router.post("/signup/checkout")
 async def create_signup_checkout(body: SignupCheckoutBody):
     """Public — no account exists yet. The marketing site's plan buttons link
@@ -165,6 +179,12 @@ async def create_checkout(body: CheckoutBody, current_user: dict = Depends(get_c
     org_id = _require_md(current_user)
     if body.plan_tier not in ON_SALE_TIERS:
         raise HTTPException(status_code=400, detail=f"Invalid plan_tier. Must be one of: {', '.join(ON_SALE_TIERS)}")
+    try:
+        if stripe_service.change_plan(organization_id=org_id, plan_tier=body.plan_tier):
+            return {"changed": True, "plan_tier": body.plan_tier}
+    except Exception as exc:
+        logger.error("change_plan failed for org %s: %s", org_id, exc)
+        raise HTTPException(status_code=500, detail="Could not change your plan. Please try again.")
     base = settings.frontend_base_url.rstrip("/")
     try:
         url = stripe_service.create_checkout_session(
