@@ -11,7 +11,7 @@ const TEXT = "var(--cc-text)";
 const MUTED = "var(--cc-muted)";
 const BORDER = "var(--cc-border)";
 
-type PlanTier = "micro" | "small" | "medium" | "large" | "enterprise";
+type PlanTier = "small" | "medium" | "large" | "enterprise";
 
 const TIERS: Array<{ tier: PlanTier; name: string; seats: string; price: number }> = [
   { tier: "small", name: "Small", seats: "1-25 users", price: 280 },
@@ -156,7 +156,7 @@ export default function PlatformBilling() {
               Current plan
             </p>
             <p className="text-lg font-black mt-1" style={{ color: TEXT }}>
-              {status?.plan_tier ? (TIERS.find((t) => t.tier === status.plan_tier)?.name ?? ({ micro: "Micro", enterprise: "Enterprise" } as Record<string, string>)[status.plan_tier] ?? status.plan_tier) : "—"}
+              {status?.plan_tier ? (TIERS.find((t) => t.tier === status.plan_tier)?.name ?? ({ enterprise: "Enterprise" } as Record<string, string>)[status.plan_tier] ?? status.plan_tier) : "—"}
               {statusInfo && (
                 <span className="ml-2 text-[12px] font-bold" style={{ color: statusInfo.color }}>
                   {statusInfo.label}

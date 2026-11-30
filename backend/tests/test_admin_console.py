@@ -161,7 +161,7 @@ def _db_with_org(org: dict | None):
 
 @pytest.mark.asyncio
 async def test_free_access_is_saved_logged_and_clears_the_access_cache():
-    db = _db_with_org({"organization_id": "org-1", "plan_tier": "micro"})
+    db = _db_with_org({"organization_id": "org-1", "plan_tier": "small"})
     until = (datetime.now(timezone.utc) + timedelta(days=30)).date().isoformat()
     with patch.object(admin, "get_supabase_admin", return_value=db), \
          patch.object(admin, "log_action", new=AsyncMock()) as log, \
@@ -354,3 +354,15 @@ def test_held_rows_read_as_empty_before_migration_273():
 def test_micro_is_no_longer_offered():
     with pytest.raises(ValueError):
         admin.SubscriptionUpdate(plan_tier="micro", reason="Downgrade")
+
+
+def test_micro_plan_is_retired_everywhere():
+    from backend.app.api import platform_billing
+    from backend.app.services import quill_credits, stripe_service
+
+    assert "micro" not in stripe_service.PLAN_TIERS
+    assert "micro" not in platform_billing.ON_SALE_TIERS
+    assert "micro" not in quill_credits._PLAN_ALLOWANCES
+    # An old micro_monthly Stripe price no longer maps to a plan, so a
+    # webhook leaves the organisation's plan as it is.
+    assert "micro_monthly" not in stripe_service._TIER_BY_LOOKUP_KEY

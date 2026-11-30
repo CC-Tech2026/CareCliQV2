@@ -14,9 +14,10 @@ type SubscriptionStatus = {
   stripe_customer_id: string | null;
 };
 const PLAN_NAMES: Record<string, string> = {
-  micro: "Micro",
   small: "Small",
   medium: "Medium",
+  large: "Large",
+  enterprise: "Enterprise",
 };
 const STATUS_NAMES: Record<string, string> = {
   trialing: "Free trial",

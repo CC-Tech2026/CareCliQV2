@@ -35,7 +35,7 @@ stripe.api_key = settings.stripe_secret_key
 
 # Plans with a Stripe price ("<tier>_monthly"). Enterprise is arranged with
 # us and set by a super admin, so it has no self-serve price.
-PLAN_TIERS = ("micro", "small", "medium", "large")
+PLAN_TIERS = ("small", "medium", "large")
 SIGNUP_TRIAL_DAYS = 30
 
 _LOOKUP_KEY_BY_TIER = {tier: f"{tier}_monthly" for tier in PLAN_TIERS}

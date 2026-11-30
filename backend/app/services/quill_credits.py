@@ -61,7 +61,6 @@ TOPUP_LIFETIME_DAYS = 365
 
 # Monthly allowance per Quill user, and the organisation's included total.
 _PLAN_ALLOWANCES = {
-    "micro": (1_000, 3_000),
     "small": (1_000, 8_000),
     "medium": (1_000, 20_000),
     "large": (1_000, 35_000),

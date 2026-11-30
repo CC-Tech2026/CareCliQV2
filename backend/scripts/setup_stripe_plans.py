@@ -13,8 +13,7 @@ Creates, if missing:
   - CareCliQ Small / Medium / Large products (tax code txcd_10103001, SaaS)
   - monthly AUD prices excluding GST, with the lookup keys stripe_service.py
     reads: small_monthly ($280), medium_monthly ($680), large_monthly ($880).
-    Micro (micro_monthly) is off sale and no longer created. Enterprise has
-    no self-serve price.
+    Micro was retired (migration 276). Enterprise has no self-serve price.
   - a webhook endpoint for the five events stripe_service.handle_webhook_event
     handles. Its signing secret is printed once: set it as the API's
     STRIPE_WEBHOOK_SECRET.
