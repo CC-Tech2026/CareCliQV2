@@ -11,11 +11,12 @@ const TEXT = "var(--cc-text)";
 const MUTED = "var(--cc-muted)";
 const BORDER = "var(--cc-border)";
 
-type PlanTier = "micro" | "small" | "medium";
+type PlanTier = "micro" | "small" | "medium" | "large" | "enterprise";
 
 const TIERS: Array<{ tier: PlanTier; name: string; seats: string; price: number }> = [
   { tier: "small", name: "Small", seats: "1-25 users", price: 280 },
   { tier: "medium", name: "Medium", seats: "26-55 users", price: 680 },
+  { tier: "large", name: "Large", seats: "56-99 users", price: 880 },
 ];
 
 type SubscriptionStatus = {
@@ -155,7 +156,7 @@ export default function PlatformBilling() {
               Current plan
             </p>
             <p className="text-lg font-black mt-1" style={{ color: TEXT }}>
-              {status?.plan_tier ? (TIERS.find((t) => t.tier === status.plan_tier)?.name ?? (status.plan_tier === "micro" ? "Micro" : status.plan_tier)) : "—"}
+              {status?.plan_tier ? (TIERS.find((t) => t.tier === status.plan_tier)?.name ?? ({ micro: "Micro", enterprise: "Enterprise" } as Record<string, string>)[status.plan_tier] ?? status.plan_tier) : "—"}
               {statusInfo && (
                 <span className="ml-2 text-[12px] font-bold" style={{ color: statusInfo.color }}>
                   {statusInfo.label}
@@ -185,7 +186,7 @@ export default function PlatformBilling() {
         <p className="text-[11px] font-bold uppercase tracking-wider mb-3" style={{ color: MUTED }}>
           {hasSubscription ? "Change plan" : "Choose a plan"}
         </p>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {TIERS.map(({ tier, name, seats, price }) => {
             const isCurrent = status?.plan_tier === tier;
             return (

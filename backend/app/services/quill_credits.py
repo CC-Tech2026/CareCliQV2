@@ -64,6 +64,8 @@ _PLAN_ALLOWANCES = {
     "micro": (1_000, 3_000),
     "small": (1_000, 8_000),
     "medium": (1_000, 20_000),
+    "large": (1_000, 35_000),
+    "enterprise": (1_000, 60_000),
 }
 # The real-cost ceiling per organisation, as a multiple of what its included
 # credits are worth: room for the dearer fallback model, never open-ended.

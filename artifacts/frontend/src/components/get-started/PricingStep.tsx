@@ -41,7 +41,10 @@ function useOrgAbbrev() {
 
 // "micro" is an older plan some organisations are still on; new sign-ups
 // choose from TIERS below.
-export type PlanTier = "micro" | "small" | "medium";
+export type PlanTier = "micro" | "small" | "medium" | "large" | "enterprise";
+
+/** Where "Talk to us" goes: the contact form on the marketing site. */
+export const CONTACT_URL = "https://carecliq.com.au/contact#waitlist";
 
 /** The plans on sale. What's charged is the Stripe price with the lookup key
  * "<tier>_monthly"; the page shows that live amount (usePlanPrices), and
@@ -53,8 +56,10 @@ export const TIERS: Array<{
   range: string;
   price: number;
   /** Largest team on the plan, for the per-user line. */
-  maxUsers: number;
+  maxUsers?: number;
   note: string;
+  /** Arranged with us, not bought through checkout. */
+  contactOnly?: boolean;
 }> = [
   {
     tier: "small",
@@ -74,10 +79,28 @@ export const TIERS: Array<{
     maxUsers: 55,
     note: "For an established provider with several coordinators and a larger workforce.",
   },
+  {
+    tier: "large",
+    name: "Large",
+    icon: Building2,
+    range: "56 to 99 users",
+    price: 880,
+    maxUsers: 99,
+    note: "For a multi-team provider running rosters across several sites or regions.",
+  },
+  {
+    tier: "enterprise",
+    name: "Enterprise",
+    icon: Building2,
+    range: "100 or more users",
+    price: 1800,
+    note: "Everything in Large, plus a dedicated account manager. Set up with our team.",
+    contactOnly: true,
+  },
 ];
 
 /** More users than the largest plan. */
-export const LARGER_TEAMS_NOTE = "More than 55 users? Talk to us about a plan for your organisation.";
+export const LARGER_TEAMS_NOTE = "Organisations with 100 or more users can talk to us to arrange Enterprise.";
 
 export const SHARED_FEATURES = [
   "Unlimited participants and notes",
@@ -212,16 +235,21 @@ export function PricingStep({ recommendedTier }: Props) {
 
       <Reveal delay={300} className="mt-9 [@media(max-height:820px)]:mt-6">
         <div
-          className="grid grid-cols-1 md:grid-cols-2 rounded-[24px] overflow-hidden transition-opacity duration-500"
+          className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 rounded-[24px] overflow-hidden transition-opacity duration-500"
           style={{ border: `1px solid ${RULE}`, opacity: abbrevReady ? 1 : 0.55 }}
         >
-          {TIERS.map(({ tier, name, range, price: fallbackPrice, maxUsers, note }, i) => {
+          {TIERS.map(({ tier, name, range, price: fallbackPrice, maxUsers, note, contactOnly }, i) => {
             const isRecommended = recommendedTier === tier;
-            const price = livePrices.priceFor(tier, fallbackPrice);
+            const price = contactOnly ? fallbackPrice : livePrices.priceFor(tier, fallbackPrice);
+            const viaContact = contactOnly || !livePrices.available(tier);
+            const filled = isRecommended || !recommendedTier;
+            const buttonStyle = filled
+              ? { background: INK, color: PAPER }
+              : { background: "transparent", color: INK, border: `1.5px solid ${INK}` };
             return (
               <div
                 key={tier}
-                className={`relative flex flex-col px-7 py-6 [@media(max-height:820px)]:py-5 ${i > 0 ? "border-t md:border-t-0 md:border-l" : ""}`}
+                className={`relative flex flex-col px-7 py-6 [@media(max-height:820px)]:py-5 ${i > 0 ? "border-t" : ""} ${i % 2 === 1 ? "md:border-l" : ""} ${i < 2 ? "md:border-t-0" : ""} ${i > 0 ? "xl:border-t-0 xl:border-l" : ""}`}
                 style={{ borderColor: RULE }}
               >
                 {isRecommended && <span className="absolute inset-x-0 top-0 h-[3px]" style={{ background: SIGNATURE }} />}
@@ -243,21 +271,29 @@ export function PricingStep({ recommendedTier }: Props) {
                   </span>
                 </p>
                 <p className="mt-2 text-[13px] min-h-[20px]" style={{ color: QUIET_INK }}>
-                  {perUserLine(price, maxUsers)}
+                  {maxUsers ? perUserLine(price, maxUsers) : contactOnly ? "Plus a dedicated account manager" : ""}
                 </p>
                 <p className="mt-2 flex-1 text-[14px] leading-relaxed" style={{ color: INK }}>
                   {note}
                 </p>
+                {viaContact ? (
+                  <a
+                    href={CONTACT_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group mt-5 h-12 rounded-full text-[14.5px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                    style={buttonStyle}
+                  >
+                    Talk to us
+                    <ArrowRight size={16} className="transition-transform duration-300 group-hover:translate-x-1" />
+                  </a>
+                ) : (
                 <button
                   type="button"
                   onClick={() => void handleChoose(tier)}
                   disabled={busyTier !== null || !abbrevReady}
                   className="group mt-5 h-12 rounded-full text-[14.5px] font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:cursor-not-allowed"
-                  style={
-                    isRecommended || !recommendedTier
-                      ? { background: INK, color: PAPER }
-                      : { background: "transparent", color: INK, border: `1.5px solid ${INK}` }
-                  }
+                  style={buttonStyle}
                 >
                   {busyTier === tier ? <Loader2 size={15} className="animate-spin" /> : null}
                   {abbrevReady ? "Start free month" : "Add your code first"}
@@ -265,6 +301,7 @@ export function PricingStep({ recommendedTier }: Props) {
                     <ArrowRight size={16} className="transition-transform duration-300 group-hover:translate-x-1" />
                   )}
                 </button>
+                )}
               </div>
             );
           })}

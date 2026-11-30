@@ -10,8 +10,10 @@ function recommendTier(teamSize: Answers["teamSize"]): { tier: PlanTier; note?: 
       return { tier: "small" };
     case "26-55":
       return { tier: "medium" };
-    case "55+":
-      return { tier: "medium", note: "For more than 55 people, talk to us about a plan for your organisation." };
+    case "56-99":
+      return { tier: "large" };
+    case "100+":
+      return { tier: "enterprise" };
     default:
       return { tier: "small", note: "A starting point. Talk to us if it's not the right fit." };
   }
@@ -46,7 +48,9 @@ export function RecommendationStep({ answers, onContinueWithPlan }: Props) {
   const livePrices = usePlanPrices();
 
   const reasons = [
-    `${plan.name} is sized for ${plan.range.toLowerCase()}.`,
+    plan.contactOnly
+      ? `${plan.name} is for ${plan.range.toLowerCase()}, with a dedicated account manager.`
+      : `${plan.name} is sized for ${plan.range.toLowerCase()}.`,
     reasonSentence(answers.painPoint),
     "Growing into the next size is a plan change, not a migration. Your notes and history come with you.",
   ];
@@ -79,7 +83,9 @@ export function RecommendationStep({ answers, onContinueWithPlan }: Props) {
                 {formatPlanPrice(livePrices.priceFor(tier, plan.price))}
               </span>
               <span className="text-[15px]" style={{ color: QUIET_INK }}>
-                a month {livePrices.gstSuffix(tier)}, after your free first month
+                {plan.contactOnly
+                  ? `a month ${livePrices.gstSuffix(tier)}, arranged with our team`
+                  : `a month ${livePrices.gstSuffix(tier)}, after your free first month`}
               </span>
             </p>
           </Reveal>
@@ -105,7 +111,9 @@ export function RecommendationStep({ answers, onContinueWithPlan }: Props) {
           </Reveal>
 
           <Reveal delay={700} className="mt-10">
-            <PrimaryButton onClick={() => onContinueWithPlan(tier)}>Start with {plan.name}</PrimaryButton>
+            <PrimaryButton onClick={() => onContinueWithPlan(tier)}>
+              {plan.contactOnly ? `See ${plan.name}` : `Start with ${plan.name}`}
+            </PrimaryButton>
           </Reveal>
         </div>
 

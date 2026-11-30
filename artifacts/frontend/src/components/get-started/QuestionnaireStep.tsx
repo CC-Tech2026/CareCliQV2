@@ -32,7 +32,8 @@ export const QUESTIONS: QuestionDef[] = [
     options: [
       { value: "1-25", label: "1 to 25 people" },
       { value: "26-55", label: "26 to 55 people" },
-      { value: "55+", label: "More than 55 people" },
+      { value: "56-99", label: "56 to 99 people" },
+      { value: "100+", label: "100 or more people" },
       { value: "other", label: "Something else" },
     ],
   },
@@ -86,7 +87,8 @@ const PROVIDER_PHRASE: Record<NonNullable<Answers["providerType"]>, string> = {
 const TEAM_PHRASE: Record<NonNullable<Answers["teamSize"]>, string> = {
   "1-25": "with 1 to 25 people",
   "26-55": "with 26 to 55 people",
-  "55+": "with more than 55 people",
+  "56-99": "with 56 to 99 people",
+  "100+": "with 100 or more people",
   other: "",
 };
 
