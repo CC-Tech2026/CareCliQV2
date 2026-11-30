@@ -87,7 +87,7 @@ it("a worker with no availability days doesn't break the board", async () => {
   // Her full name over each day's column, not "Alice W".
   expect(within(board).getAllByText("Alice Worker").length).toBe(7);
   // A small team's week stays by the hour.
-  expect(screen.getByRole("button", { name: "By hour" }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("button", { name: "Staff in columns" }).getAttribute("aria-pressed")).toBe("true");
 });
 
 it("keeps verification beside the roster navigation and hides empty assignment trays", async () => {

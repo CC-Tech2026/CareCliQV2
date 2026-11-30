@@ -48,15 +48,15 @@ import {
   FIT_COLORS,
   OPEN_ROW_ID,
   UNASSIGNED_PLACEHOLDER_ID,
-  dayAvailability,
   isOpenShift,
   workerFit,
   type AvailabilityMap,
   type Fit,
 } from "./rosterShared";
-import { CALENDAR_LEGEND, CALENDAR_MINUTE_PX, RosterCalendar, snapMinutes, swallowNextClick } from "./RosterCalendar";
+import { CALENDAR_LEGEND, RosterCalendar, snapMinutes, swallowNextClick, useFillHeight } from "./RosterCalendar";
+import { DEFAULT_CALENDAR_VIEW, type CalendarView } from "./rosterShared";
 import { appLocalDateKey, appMinutesOfDay, datetimeLocalValueToUtcIso, displayDate, formatAppTime, zonedDate } from "@/lib/datetime";
-import { clock } from "./rosterShared";
+import { clock, shiftTone, UNAVAILABLE_FILL } from "./rosterShared";
 
 const PLUM   = "var(--cc-plum)";
 const CORAL  = "var(--cc-coral)";
@@ -69,16 +69,9 @@ const SOFT   = "var(--cc-soft)";
 export const BIG_TEAM = 15;
 const SHOW_EVERYONE_KEY = "carecliq.roster.showEveryone";
 
-const STATUS_COLORS: Record<string, { bg: string; color: string; border: string }> = {
-  unassigned:  { bg: "#FEF2F2", color: "#DC2626", border: "#FCA5A5" },
-  scheduled:   { bg: "#FCE3EB", color: "#E8457A", border: "#F3A8C4" },
-  in_progress: { bg: "#DBEAFE", color: "#1D4ED8", border: "#93C5FD" },
-  clocked_in:  { bg: "#DBEAFE", color: "#1D4ED8", border: "#93C5FD" },
-  completed:   { bg: "#DCFCE7", color: "#166534", border: "#86EFAC" },
-  cancelled:   { bg: "#F1F5F9", color: "#64748B", border: "#CBD5E1" },
-};
 function statusColors(status?: string | null) {
-  return STATUS_COLORS[status ?? ""] ?? STATUS_COLORS.scheduled;
+  const tone = shiftTone(status, status === "unassigned");
+  return { bg: tone.bg, color: tone.fg, border: tone.accent };
 }
 
 /** Deterministic avatar colour per worker. Keyed on their id, not their name,
@@ -186,7 +179,7 @@ function ShiftCard({
       {...attributes}
       onClick={onClick}
       onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); onClick?.(); } else { listeners?.onKeyDown?.(event); } }}
-      className="group flex items-start gap-1 rounded-lg border-l-[3px] px-2 py-1.5 select-none shadow-sm transition-shadow hover:shadow-md"
+      className="group flex items-start gap-1 rounded-md border-l-[3px] px-2 py-1.5 select-none transition-shadow hover:shadow-sm"
     >
       <GripVertical size={10} className="mt-0.5 shrink-0 opacity-40 group-hover:opacity-80" style={{ color: clrs.color }} />
       <div className="min-w-0 flex-1">
@@ -350,12 +343,23 @@ interface RosterBoardProps {
   layout?: "calendar" | "grid";
   /** A shift from a regular schedule: change the schedule from its day. */
   onChangeSeries?: (shift: CoordinatorShiftRecord) => void;
+  /** The hour calendar's direction, zoom, lane size and hours shown. */
+  calendarView?: CalendarView;
+  /** The page shows its own legend, search and who's-on-the-board switch. */
+  hideLegend?: boolean;
+  /** Find a worker on the board, when the page holds the search box. */
+  peopleQuery?: string;
+  /** Big team: everyone, or only who's rostered, when the page holds the switch. */
+  showEveryone?: boolean;
+  /** "Show everyone" from the board's no-one-matches note, when the page holds those. */
+  onShowEveryoneReset?: () => void;
 }
 
 export function RosterBoard({
   newShiftId, weekStart, shifts, workers, availMap, loadingAvail, onCellClick, onOpenShiftCreate, onRefresh,
   colorBy = "status", allowCreate = true, view = "week", dayKey, onCreateAt, onOpenDay, layout = "grid",
-  onChangeSeries,
+  onChangeSeries, calendarView = DEFAULT_CALENDAR_VIEW, hideLegend = false,
+  peopleQuery: peopleQueryProp, showEveryone: showEveryoneProp, onShowEveryoneReset,
 }: RosterBoardProps) {
   const { translate, translateParams } = useAccessibility();
   const { toast } = useToast();
@@ -425,15 +429,19 @@ export function RosterBoard({
   // Labels worked out over the whole team: full names, and a staff ID or
   // suburb for two people with the same name.
   const labels = useMemo(() => rosterLabels(workers), [workers]);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const gridHeight = useFillHeight(gridRef);
 
   // With a big team the board would be a column (or row) for everyone every
   // day, so by default it shows who's rostered in this period, with a switch
   // to everyone; finding someone by name, staff ID or suburb always works.
   const bigTeam = workers.length > BIG_TEAM;
-  const [peopleQuery, setPeopleQuery] = useState("");
-  const [showEveryone, setShowEveryoneState] = useState(() => {
+  const [peopleQueryState, setPeopleQuery] = useState("");
+  const peopleQuery = peopleQueryProp ?? peopleQueryState;
+  const [showEveryoneState, setShowEveryoneState] = useState(() => {
     try { return localStorage.getItem(SHOW_EVERYONE_KEY) === "1"; } catch { return false; }
   });
+  const showEveryone = showEveryoneProp ?? showEveryoneState;
   const setShowEveryone = (next: boolean) => {
     setShowEveryoneState(next);
     try { localStorage.setItem(SHOW_EVERYONE_KEY, next ? "1" : "0"); } catch { /* private mode */ }
@@ -579,7 +587,7 @@ export function RosterBoard({
       if (ownColumn) {
         const length = (new Date(shift.scheduled_end).getTime() - new Date(shift.scheduled_start).getTime()) / 60_000;
         const from = appMinutesOfDay(shift.scheduled_start, shift.timezone);
-        const to = Math.max(0, Math.min(24 * 60 - Math.min(length, 24 * 60), from + snapMinutes(delta.y / CALENDAR_MINUTE_PX)));
+        const to = Math.max(0, Math.min(24 * 60 - Math.min(length, 24 * 60), from + snapMinutes((calendarView.orientation === "across" ? delta.x : delta.y) / (calendarView.hourPx / 60))));
         if ((to !== from || dayIso !== fromDay) && canEditTimes(shift)) moveShiftTo(shift, dayIso, to);
         return;
       }
@@ -617,7 +625,7 @@ export function RosterBoard({
       assignMut.mutate({ shiftId: shift.id, workerId, confirm: true });
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workers, assignMut, translate, calendar, canEditTimes, moveShiftTo]);
+  }, [workers, assignMut, translate, calendar, canEditTimes, moveShiftTo, calendarView]);
 
   function handleUnassignClick(shift: CoordinatorShiftRecord) {
     const worker = workers.find((w) => w.id === shift.worker_id);
@@ -684,7 +692,7 @@ export function RosterBoard({
           solid dots instead of bordered swatches, and no persistent "click or
           drag to assign" instructional copy (that's onboarding-style text
           that just becomes noise once a coordinator already knows the UI). */}
-      <div className="flex flex-wrap items-center gap-3 px-1">
+      {!hideLegend && <div className="flex flex-wrap items-center gap-3 px-1">
         {(calendar ? CALENDAR_LEGEND : [
           { color: "#86EFAC", label: translate("coordinator.rostering.legend.available") },
           { color: "#F3A8C4", label: translate("coordinator.rostering.legend.assigned") },
@@ -727,7 +735,7 @@ export function RosterBoard({
             />
           </div>
         )}
-      </div>
+      </div>}
       {workers.length > 1 && rosterRows.length === 0 && (
         <p className="rounded-xl border border-dashed px-4 py-3 text-[13px]" style={{ borderColor: BORDER, color: MUTED }}>
           {peopleQuery.trim()
@@ -737,7 +745,7 @@ export function RosterBoard({
             type="button"
             className="font-semibold underline-offset-2 hover:underline"
             style={{ color: TEXT }}
-            onClick={() => { setPeopleQuery(""); setShowEveryone(true); }}
+            onClick={() => { setPeopleQuery(""); setShowEveryone(true); onShowEveryoneReset?.(); }}
           >
             Show everyone ({workers.length})
           </button>
@@ -761,11 +769,12 @@ export function RosterBoard({
             onSelect={setDetailShift}
             canEditTimes={canEditTimes}
             onResize={resizeShift}
+            view={calendarView}
           />
         ) : (
         /* Worker × day grid: a row per person, so a team of 100 scrolls down
            with each name on the left and the days staying along the top. */
-        <div role="region" aria-label="Roster by person" className="isolate max-h-[max(72vh,calc(100dvh-19rem))] overflow-auto rounded-xl border bg-cc-surface" style={{ borderColor: BORDER }}>
+        <div ref={gridRef} role="region" aria-label="Roster by person" className="isolate overflow-auto rounded-xl border bg-cc-surface" style={{ borderColor: BORDER, maxHeight: gridHeight ?? undefined }}>
           <table className="w-full border-separate border-spacing-0">
             <thead>
               <tr>
@@ -930,7 +939,7 @@ export function RosterBoard({
                       if (hasShift) { cellState = "assigned"; cellBg = onBlackout ? "var(--cc-amber-tint)" : isToday(d) ? "var(--cc-today-col)" : "var(--cc-surface)"; }
                       else if (!avail && loadingAvail) cellState = "loading";
                       else if (onBlackout) { cellState = "blackout"; cellBg = "var(--cc-amber-tint)"; }
-                      else if (!isWorkDay) { cellState = "unavailable"; cellBg = "var(--cc-soft)"; }
+                      else if (!isWorkDay) { cellState = "unavailable"; cellBg = UNAVAILABLE_FILL; }
                       else { cellState = "available"; cellBg = isToday(d) ? "var(--cc-today-col)" : "var(--cc-surface)"; }
                       // Read-only boards don't need "free slot" green; keep today's column visible instead.
                       if (!allowCreate && (cellState === "available" || cellState === "assigned")) {
@@ -955,16 +964,6 @@ export function RosterBoard({
                               </div>
                             );
                           })()}
-                          {/* When they're free, in words (days off and leave already say so). */}
-                          {(cellState === "available" || cellState === "assigned") && isWorkDay && !onBlackout && (() => {
-                            const usual = dayAvailability(avail, dayKey);
-                            if (usual.start == null) return null;
-                            return (
-                              <p className="mb-1 truncate px-0.5 text-[11px] font-medium" style={{ color: MUTED }} title={`Usually works ${usual.text}`}>
-                                {view === "fortnight" ? usual.text : `Free ${usual.text}`}
-                              </p>
-                            );
-                          })()}
                           {cellState === "loading" && (
                             <div className="flex h-10 items-center justify-center">
                               <div className="h-1.5 w-1.5 rounded-full animate-pulse" style={{ background: BORDER }} />
@@ -977,7 +976,7 @@ export function RosterBoard({
                             </div>
                           )}
                           {cellState === "unavailable" && !canCreateHere && (
-                            <div className="flex min-h-10 items-center justify-center rounded-lg text-xs text-cc-muted" style={{ background: "repeating-linear-gradient(135deg, transparent, transparent 5px, #88888810 5px, #88888810 7px), var(--cc-grid-header)" }}>{translate("schedule.unavailable")}</div>
+                            <div className="min-h-10"><span className="sr-only">{translate("schedule.unavailable")}</span></div>
                           )}
                           {cellState === "unavailable" && canCreateHere && (
                             // Outside the worker's usual days — still possible to roster
@@ -985,9 +984,9 @@ export function RosterBoard({
                             <button type="button"
                               aria-label={`${assignLabel} (outside usual availability)`}
                               onClick={() => onCellClick(worker, dayKey)}
-                              className="flex min-h-10 w-full items-center justify-center rounded-lg border border-dashed border-transparent text-xs text-cc-muted hover:border-cc-plum hover:text-cc-plum focus-visible:border-cc-plum focus-visible:outline-2 focus-visible:outline-cc-plum"
-                              style={{ background: "repeating-linear-gradient(135deg, transparent, transparent 5px, #88888810 5px, #88888810 7px), var(--cc-grid-header)" }}>
-                              {translate("schedule.unavailable")}
+                              className="group/unavail flex min-h-10 w-full items-center justify-center rounded-lg border border-dashed border-transparent text-xs text-cc-muted hover:border-cc-plum hover:text-cc-plum focus-visible:border-cc-plum focus-visible:outline-2 focus-visible:outline-cc-plum"
+                              title="Not one of their usual days">
+                              <span className="transition-opacity [@media(hover:hover)]:opacity-0 group-hover/unavail:opacity-100">{translate("schedule.unavailable")}</span>
                             </button>
                           )}
                           {cellState === "available" && !canCreateHere && <div className="h-10" />}

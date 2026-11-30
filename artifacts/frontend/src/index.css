@@ -267,9 +267,9 @@
   --cc-border:     #E0DDD0;   /* Warm ivory-tinted border (APPLAYOUT_REDESIGN_REFERENCE.md) */
   /* ── Surfaces ── */
   --cc-panel: #F1EDDC;
-  --cc-grid-header: #F4EBE5;
-  --cc-today-header: #F3E6E1;
-  --cc-today-col: #FEF7FA;
+  --cc-grid-header: #F7F7F9;
+  --cc-today-header: #F1ECFE;
+  --cc-today-col: #FBFAFF;
   --cc-bg:         #F5F5F5;   /* Light Grey — page canvas (was warm cream #FCFBF0) */
   --cc-surface:    #FFFFFF;   /* Pure white — cards/panels lift off the grey page canvas via colour + shadow */
   --cc-soft:       #ECECEC;   /* Light Grey tint — hover/secondary/muted bg (was warm off-white #F4EDE6) */
@@ -419,9 +419,9 @@
   --cc-border:     #374151;
   /* Surfaces (Charcoal Navy family) */
   --cc-panel: #242438;
-  --cc-grid-header: #29293E;
-  --cc-today-header: #392B3B;
-  --cc-today-col: #302535;
+  --cc-grid-header: #24243A;
+  --cc-today-header: #2E2846;
+  --cc-today-col: #262338;
   --cc-bg:         #1A1A2E;
   --cc-surface:    #2C2C3F;
   --cc-soft:       #242438;
