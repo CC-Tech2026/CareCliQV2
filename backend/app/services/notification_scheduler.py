@@ -40,6 +40,7 @@ _employment_hero_task: Optional[asyncio.Task] = None
 _webhook_task: Optional[asyncio.Task] = None
 _overdue_shift_autoend_task: Optional[asyncio.Task] = None
 _shift_series_task: Optional[asyncio.Task] = None
+_practice_admin_alert_task: Optional[asyncio.Task] = None
 
 
 def _is_missing_schema_error(exc: Exception) -> bool:
@@ -244,7 +245,7 @@ async def _scheduler_loop() -> None:
 def start_notification_scheduler() -> None:
     global _scheduler_task, _long_shift_task, _random_checkin_task, _stripe_reconciliation_task
     global _overdue_shift_autoend_task, _xero_sync_task, _webhook_task, _myob_sync_task, _employment_hero_task
-    global _shift_series_task
+    global _shift_series_task, _practice_admin_alert_task
     if not settings.notification_scheduler_enabled:
         return
     if _scheduler_task and not _scheduler_task.done():
@@ -259,6 +260,23 @@ def start_notification_scheduler() -> None:
     _employment_hero_task = asyncio.create_task(_employment_hero_loop())
     _webhook_task = asyncio.create_task(_webhook_retry_loop())
     _shift_series_task = asyncio.create_task(_shift_series_loop())
+    _practice_admin_alert_task = asyncio.create_task(_practice_admin_alert_loop())
+
+
+async def _practice_admin_alert_loop() -> None:
+    """Every hour: plan and BSP due dates and invoice problems for practice
+    coordinators (services/practice_admin_alerts.py). Each alert is sent once."""
+    from .practice_admin_alerts import run_practice_admin_alert_pass
+
+    logger.info("Practice coordinator alert loop started (every 60 min)")
+    while True:
+        try:
+            sent = await run_practice_admin_alert_pass()
+            if sent:
+                logger.info("Practice coordinator alerts: %s sent", sent)
+        except Exception as exc:
+            logger.warning("Practice coordinator alert pass failed: %s", exc)
+        await asyncio.sleep(3600)
 
 
 async def _shift_series_loop() -> None:
@@ -414,11 +432,11 @@ async def _stripe_reconciliation_loop() -> None:
 async def stop_notification_scheduler() -> None:
     global _scheduler_task, _long_shift_task, _random_checkin_task, _stripe_reconciliation_task
     global _overdue_shift_autoend_task, _xero_sync_task, _webhook_task, _myob_sync_task, _employment_hero_task
-    global _shift_series_task
+    global _shift_series_task, _practice_admin_alert_task
     for task in (
         _scheduler_task, _long_shift_task, _random_checkin_task, _stripe_reconciliation_task,
         _overdue_shift_autoend_task, _xero_sync_task, _webhook_task, _myob_sync_task, _employment_hero_task,
-        _shift_series_task,
+        _shift_series_task, _practice_admin_alert_task,
     ):
         if not task:
             continue
@@ -437,3 +455,4 @@ async def stop_notification_scheduler() -> None:
     _employment_hero_task = None
     _webhook_task = None
     _shift_series_task = None
+    _practice_admin_alert_task = None

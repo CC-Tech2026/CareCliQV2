@@ -18,13 +18,14 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from ..core.access import can_manage_intake, get_user_id, get_user_organization_id
+from ..core.access import can_manage_intake, can_view_compliance_dates, get_user_id, get_user_organization_id
 from ..core.security import get_current_user
 from ..services import audit_service
 from ..services.access_log_service import log_participant_read
 from ..services.supabase_client import get_supabase_admin
 
 router = APIRouter(prefix="/office/participants", tags=["office-participants"])
+due_router = APIRouter(prefix="/office/due-dates", tags=["office-participants"])
 
 OFFICE_COLUMNS = (
     "id",
@@ -163,3 +164,21 @@ async def update_office_participant(
     except Exception:
         pass
     return _one(org_id, participant_id)
+
+
+@due_router.get("")
+async def office_due_dates(
+    days: int = Query(default=30, ge=1, le=180),
+    current_user: dict = Depends(get_current_user),
+):
+    """Plan ends, participant reviews and behaviour support plan reviews due
+    within `days`, plus anything overdue. Dates and names only."""
+    from ..core.timezone import app_today
+    from ..services.practice_admin_alerts import due_dates
+
+    if not can_view_compliance_dates(current_user):
+        raise HTTPException(status_code=403, detail="Office access required.")
+    org_id = get_user_organization_id(current_user)
+    if not org_id:
+        raise HTTPException(status_code=403, detail="Organization membership required.")
+    return due_dates(str(org_id), today=app_today(), window_days=days)

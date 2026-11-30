@@ -66,6 +66,17 @@ def _for_viewer(row: Any, current_user: dict) -> Any:
     return {k: v for k, v in row.items() if k not in _CONVERSATION_FIELDS}
 
 
+async def _tell_practice_coordinators(org_id: str, intake: Any, added_by: Optional[str]) -> None:
+    """A new referral alert for the practice's coordinators. Never holds up
+    or fails the referral itself."""
+    try:
+        from ..services.practice_admin_alerts import notify_new_referral
+
+        await notify_new_referral(org_id, intake, added_by=added_by)
+    except Exception:
+        pass
+
+
 # ── Public referral form ─────────────────────────────────────────────────────
 # Families and referrers aren't CareCliQ users, so these two routes take no
 # auth. The organisation comes from the link the provider shares
@@ -155,7 +166,7 @@ async def submit_public_referral(org_id: str, body: PublicReferralBody, request:
         "notes": "\n".join(notes),
         "referrer": referrer,
     }
-    svc.create_intake(
+    intake = svc.create_intake(
         organization_id=org_id,
         created_by=None,
         full_name=body.full_name,
@@ -167,6 +178,7 @@ async def submit_public_referral(org_id: str, body: PublicReferralBody, request:
         service_hours_required=body.service_hours_required,
         web_intake=web_intake,
     )
+    await _tell_practice_coordinators(org_id, intake, None)
     # Don't echo the stored record back to an unauthenticated caller.
     return {"received": True}
 
@@ -199,7 +211,7 @@ async def create_intake(body: IntakeCreateBody, current_user: dict = Depends(get
         org_id = get_user_organization_id(current_user)
     else:
         raise HTTPException(status_code=403, detail="Support coordinator or managing director access required.")
-    return svc.create_intake(
+    intake = svc.create_intake(
         organization_id=org_id,
         created_by=current_user.get("sub") or current_user.get("id"),
         full_name=body.full_name,
@@ -211,6 +223,8 @@ async def create_intake(body: IntakeCreateBody, current_user: dict = Depends(get
         service_hours_required=body.service_hours_required,
         web_intake=body.web_intake,
     )
+    await _tell_practice_coordinators(org_id, intake, current_user.get("sub") or current_user.get("id"))
+    return _for_viewer(intake, current_user)
 
 
 @router.patch("/{intake_id}")

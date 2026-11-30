@@ -101,6 +101,13 @@ EXPECTED_WORK_ROUTES = {
     # Participant details for office work
     "/api/office/participants",
     "/api/office/participants/{participant_id}",
+    "/api/office/due-dates",
+    # Their own inbox
+    "/api/worker/notifications",
+    "/api/worker/notifications/read-all",
+    "/api/worker/notifications/push-token",
+    "/api/worker/notifications/{notification_id}/read",
+    "/api/worker/notifications/{notification_id}/dismiss",
 }
 
 
@@ -550,3 +557,138 @@ def test_office_participant_is_org_scoped_and_hides_purged():
             _run(api.get_office_participant("p-a", PADMIN))
     with pytest.raises(HTTPException):
         _run(api.get_office_participant("p-a", WORKER))
+
+
+# ── Alerts and due dates ─────────────────────────────────────────────────
+
+from datetime import date as _date
+
+
+def _alerts_db():
+    return _fake_db(
+        organizations=[{"organization_id": ORG_A, "practice_admin_enabled": True}],
+        users=[
+            {"id": "pa-1", "organization_id": ORG_A, "role": "practice_admin", "is_active": True},
+            {"id": "pa-2", "organization_id": ORG_A, "role": "practice_admin", "is_active": False},
+            {"id": "co-1", "organization_id": ORG_A, "role": "support_coordinator", "is_active": True},
+        ],
+        participants=[
+            {"id": "p-1", "organization_id": ORG_A, "full_name": "Ann", "plan_end_date": "2026-12-20",
+             "upcoming_review_date": "2027-03-01", "plan_status": "active"},
+            {"id": "p-2", "organization_id": ORG_A, "full_name": "Ben", "plan_end_date": "2027-06-30",
+             "upcoming_review_date": "2026-12-05", "plan_status": "active"},
+            {"id": "p-3", "organization_id": ORG_A, "full_name": "Gone", "plan_end_date": "2026-12-02",
+             "is_purged": True},
+        ],
+        participant_documents=[
+            {"participant_id": "p-2", "organization_id": ORG_A, "category": "behaviour_support_plan",
+             "document_date": "2025-12-10", "archived_at": None},
+            {"participant_id": "p-2", "organization_id": ORG_A, "category": "behaviour_support_plan",
+             "document_date": "2025-06-01", "archived_at": None},
+            {"participant_id": "p-1", "organization_id": ORG_A, "category": "behaviour_support_plan",
+             "document_date": "2025-11-01", "archived_at": "2026-01-01"},
+        ],
+        invoices=[
+            {"id": "inv-1", "organization_id": ORG_A, "invoice_number": "INV-1", "status": "issued",
+             "xero_sync_error": "Contact missing"},
+            {"id": "inv-2", "organization_id": ORG_A, "invoice_number": "INV-2", "status": "cancelled",
+             "xero_sync_error": "x"},
+            {"id": "inv-3", "organization_id": ORG_A, "invoice_number": "INV-3", "status": "issued",
+             "pdf_generation_failed": True, "pdf_generation_error": "boom", "auto_email_error": "bounced"},
+        ],
+    )
+
+
+TODAY = _date(2026, 12, 1)
+
+
+def test_due_dates_are_dates_only_and_use_the_newest_bsp():
+    from backend.app.services import practice_admin_alerts as pa
+
+    client, _ = _alerts_db()
+    with patch.object(pa, "get_supabase_admin", return_value=client):
+        items = pa.due_dates(ORG_A, today=TODAY)
+    got = {(i["kind"], i["participant_id"], i["due_date"]) for i in items}
+    assert got == {
+        ("plan_end", "p-1", "2026-12-20"),
+        ("review", "p-2", "2026-12-05"),
+        # newest BSP 2025-12-10 + 365 days; the archived one for p-1 is ignored
+        ("bsp_review", "p-2", "2026-12-10"),
+    }
+    assert set(items[0]) == {"kind", "participant_id", "participant_name", "due_date", "days_left", "label"}
+
+
+def test_invoice_problems():
+    from backend.app.services import practice_admin_alerts as pa
+
+    client, _ = _alerts_db()
+    with patch.object(pa, "get_supabase_admin", return_value=client):
+        problems = pa.invoice_problems(ORG_A)
+    assert {(p["invoice_id"], p["problem"]) for p in problems} == {
+        ("inv-1", "xero"), ("inv-3", "pdf"), ("inv-3", "email"),
+    }
+
+
+def test_alerts_go_to_active_practice_coordinators_only_and_once_per_key():
+    from backend.app.services import practice_admin_alerts as pa
+
+    client, _ = _alerts_db()
+    sent = []
+
+    async def fake_notify(**kw):
+        sent.append((kw["user_id"], kw["reference_key"]))
+
+    with _switch(True), patch.object(pa, "get_supabase_admin", return_value=client),             patch("backend.app.services.notification_service.notify_worker", new=fake_notify):
+        _run(pa.run_practice_admin_alert_pass(TODAY))
+        first = list(sent)
+        _run(pa.run_practice_admin_alert_pass(TODAY))
+    assert {u for u, _ in first} == {"pa-1"}
+    assert len(first) == 6  # 3 due dates + 3 invoice problems
+    assert sent[len(first):] == first  # same keys again; notify_worker sends a key once
+
+
+def test_no_alerts_when_switched_off():
+    from backend.app.services import practice_admin_alerts as pa
+
+    client, _ = _alerts_db()
+    with _switch(False), patch.object(pa, "get_supabase_admin", return_value=client):
+        assert pa.practice_admin_user_ids(ORG_A) == []
+
+
+def test_new_referral_alert_skips_whoever_added_it():
+    from backend.app.services import practice_admin_alerts as pa
+
+    client, _ = _alerts_db()
+    client2, _ = _fake_db(users=[
+        {"id": "pa-1", "organization_id": ORG_A, "role": "practice_admin", "is_active": True},
+        {"id": "pa-3", "organization_id": ORG_A, "role": "practice_admin", "is_active": True},
+    ])
+    sent = []
+
+    async def fake_notify(**kw):
+        sent.append(kw["user_id"])
+
+    with _switch(True), patch.object(pa, "get_supabase_admin", return_value=client2),             patch("backend.app.services.notification_service.notify_worker", new=fake_notify):
+        _run(pa.notify_new_referral(ORG_A, {"id": "i-1", "full_name": "Cal"}, added_by="pa-1"))
+    assert sent == ["pa-3"]
+
+
+def test_referral_still_saved_when_the_alert_fails():
+    from backend.app.api import participant_intake as api
+
+    with patch("backend.app.services.practice_admin_alerts.notify_new_referral",
+               new=AsyncMock(side_effect=RuntimeError("smtp down"))):
+        _run(api._tell_practice_coordinators(ORG_A, {"id": "i-1"}, None))  # no exception
+
+
+def test_due_dates_endpoint_gate():
+    from backend.app.api import office_participants as api
+
+    with _switch(True), patch("backend.app.services.practice_admin_alerts.due_dates", return_value=[]):
+        assert _run(api.office_due_dates(30, PADMIN)) == []
+        assert _run(api.office_due_dates(30, COORD)) == []
+        with pytest.raises(HTTPException):
+            _run(api.office_due_dates(30, WORKER))
+    with _switch(False):
+        with pytest.raises(HTTPException):
+            _run(api.office_due_dates(30, PADMIN))

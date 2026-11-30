@@ -68,6 +68,11 @@ PRACTICE_ADMIN_WORK_PATHS = tuple(re.compile(p) for p in (
     r"^/api/assignments(/|$)",
     # Participant details for office work only (office_participants.py).
     r"^/api/office/participants(/|$)",
+    r"^/api/office/due-dates$",
+    # Their own inbox (notifications.py acts on the caller's own notifications only).
+    r"^/api/worker/notifications$",
+    r"^/api/worker/notifications/(read-all|push-token)$",
+    r"^/api/worker/notifications/[^/]+/(read|dismiss)$",
 ))
 
 
