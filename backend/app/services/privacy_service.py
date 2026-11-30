@@ -373,6 +373,12 @@ def request_worker_deletion_by_admin(worker_id: str, organization_id: str) -> di
         raise
 
 
+# Office staff told when a worker asks for their account to be deleted. The
+# managing director was missing here; "coordinator" and "admin" were never
+# valid organization_members roles for real users.
+DELETION_ALERT_ROLES = ["support_coordinator", "managing_director"]
+
+
 def request_account_deletion(
     user_id: str,
     organization_id: Optional[str],
@@ -409,8 +415,9 @@ def request_account_deletion(
                 .table("organization_members")
                 .select("user_id")
                 .eq("organization_id", organization_id)
-                .in_("role", ["support_coordinator", "coordinator", "admin"])
-                .limit(5)
+                .in_("role", DELETION_ALERT_ROLES)
+                .eq("is_active", True)
+                .limit(20)
                 .execute()
             )
             for coord in coord_resp.data or []:

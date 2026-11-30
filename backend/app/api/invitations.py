@@ -527,7 +527,7 @@ async def request_invite(body: InviteRequestBody):
             supabase.table("users")
             .select("id, role, organization_id")
             .eq("organization_id", organization_id)
-            .in_("role", ["support_coordinator", "managing_director", "admin"])
+            .in_("role", ["support_coordinator", "managing_director"])
             .execute()
         )
         coordinator_ids = [
