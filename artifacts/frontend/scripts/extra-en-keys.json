@@ -36,7 +36,6 @@
   "profile.passwordUpdated": "Password updated",
   "profile.loadFailed": "Could not load profile",
   "profile.role.supportWorker": "Support Worker",
-  "profile.role.alliedHealth": "Allied Health Professional",
   "profile.role.coordinator": "Support Coordinator",
 
   "security.title": "Security",

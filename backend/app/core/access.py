@@ -22,10 +22,6 @@ SUPER_ADMIN_ROLES = {"super_admin"}
 # portal request is checked against an active participant_portal_access row
 # (participant_portal_access_service.assert_active_access).
 PARTICIPANT_ROLES = {"participant"}
-# "allied_health" is a legacy value still allowed by the users and
-# organization_members CHECK constraints and used by old demo seeds. It is
-# deliberately NOT a valid role: CareCliQ serves PBS practices, and a user
-# holding it is denied everywhere. Do not add it here or build on it.
 VALID_ROLES = COORDINATOR_ROLES | SCOPED_ROLES | EXECUTIVE_ROLES | SUPER_ADMIN_ROLES | PARTICIPANT_ROLES
 
 SUPPORT_WORKER_PARTICIPANT_FIELDS = (

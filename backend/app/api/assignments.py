@@ -26,7 +26,7 @@ router = APIRouter(prefix="/assignments", tags=["assignments"])
 TABLE = "practitioner_allocations"
 
 _VALID_ROLE_TYPES = frozenset({
-    "support_worker", "allied_health", "primary_ot", "supervisor"
+    "support_worker", "primary_ot", "supervisor"
 })
 
 

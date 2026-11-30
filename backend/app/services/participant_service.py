@@ -878,6 +878,8 @@ async def _get_assignment_ids(current_user: Optional[dict]) -> tuple[set[str], s
         allocated_role = str(row.get("allocated_role") or "")
         if allocated_role in {"support_worker", "supervisor"}:
             support_ids.add(str(patient_id))
+        # "allied_health" allocations are no longer created (the role was
+        # removed); existing rows keep the access they had.
         if allocated_role in {"allied_health", "primary_ot"}:
             clinical_ids.add(str(patient_id))
 

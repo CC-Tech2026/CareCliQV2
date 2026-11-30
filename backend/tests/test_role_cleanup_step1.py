@@ -1,6 +1,6 @@
 """Step 1 of the practice_admin plan (docs/roles/practice_admin_plan.md):
 the stray "admin" role filters are gone, account-deletion alerts reach the
-managing director, and the legacy "allied_health" role stays locked out.
+managing director, and the removed "allied_health" role grants nothing.
 """
 from __future__ import annotations
 
@@ -149,38 +149,29 @@ def test_no_admin_role_filter_left_in_backend_queries():
     assert offenders == []
 
 
-# ── allied_health stays locked out ───────────────────────────────────────
+# ── Removed and legacy role strings grant nothing ────────────────────────
 
 
-ALLIED = {"sub": "ah-1", "role": "allied_health", "organization_id": ORG_A}
+@pytest.mark.parametrize("role", ["allied_health", "admin", "coordinator"])
+def test_removed_role_strings_are_not_valid_roles(role):
+    assert role not in access.VALID_ROLES
 
 
-def test_allied_health_is_not_a_valid_role():
-    assert "allied_health" not in access.VALID_ROLES
-
-
-def test_allied_health_has_no_org_wide_or_coordinator_access():
-    assert access.has_org_wide_access(ALLIED) is False
-    assert access.is_coordinator_role(ALLIED) is False
-    assert access.is_managing_director(ALLIED) is False
-    assert access.is_support_worker(ALLIED) is False
-
-
-def test_allied_health_cannot_read_even_an_assigned_participant_or_session():
-    participant = {"id": "p1", "organization_id": ORG_A, "allied_health_id": "ah-1"}
-    session = {"id": "s1", "organization_id": ORG_A, "patient_id": "p1", "allied_health_id": "ah-1", "created_by": "ah-1"}
-    assert access.can_access_participant(participant, ALLIED) is False
-    assert access.can_access_session(session, ALLIED, participant) is False
-
-
-def test_allied_health_cannot_use_quill():
+@pytest.mark.parametrize("role", ["allied_health", "admin", "coordinator"])
+def test_removed_role_strings_get_no_access(role):
+    user = {"sub": "x-1", "role": role, "organization_id": ORG_A}
+    participant = {"id": "p1", "organization_id": ORG_A, "allied_health_id": "x-1"}
+    session = {"id": "s1", "organization_id": ORG_A, "patient_id": "p1", "allied_health_id": "x-1", "created_by": "x-1"}
+    assert access.has_org_wide_access(user) is False
+    assert access.is_coordinator_role(user) is False
+    assert access.can_access_participant(participant, user) is False
+    assert access.can_access_session(session, user, participant) is False
     with pytest.raises(HTTPException) as exc:
-        chatbox._require_quill_access(ALLIED)
+        chatbox._require_quill_access(user)
     assert exc.value.status_code == 403
 
 
-@pytest.mark.parametrize("role", ["admin", "coordinator"])
-def test_legacy_role_strings_are_denied_like_any_unknown_role(role):
-    user = {"sub": "x-1", "role": role, "organization_id": ORG_A}
-    assert access.has_org_wide_access(user) is False
-    assert access.can_access_participant({"id": "p1", "organization_id": ORG_A}, user) is False
+def test_allied_health_is_no_longer_an_allocation_type():
+    from backend.app.api import assignments
+
+    assert "allied_health" not in assignments._VALID_ROLE_TYPES

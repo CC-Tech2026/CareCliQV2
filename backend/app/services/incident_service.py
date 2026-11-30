@@ -1160,7 +1160,7 @@ async def get_incident_stats(
 
     now = datetime.now(timezone.utc)
 
-    # Allied health: filter to their allocated participants (support workers are
+    # Other roles: filter to their allocated participants (support workers are
     # already filtered by reporter_id at SQL level so skip participant-scope pass)
     if current_user and not is_coordinator_role(current_user) and not reporter_id:
         visible_participant_ids: set[str] = set()

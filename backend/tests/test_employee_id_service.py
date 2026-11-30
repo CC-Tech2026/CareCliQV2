@@ -71,7 +71,7 @@ def test_is_org_abbrev_available_excludes_own_org():
 
 def test_generate_employee_id_returns_none_for_excluded_role():
     supabase = MagicMock()
-    assert svc.generate_employee_id(supabase, "org-1", "allied_health") is None
+    assert svc.generate_employee_id(supabase, "org-1", "participant") is None
     assert svc.generate_employee_id(supabase, "org-1", "super_admin") is None
     supabase.table.assert_not_called()
 

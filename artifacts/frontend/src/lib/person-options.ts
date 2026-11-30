@@ -32,7 +32,6 @@ const ROLE_WORDS: Record<string, string> = {
   support_worker: "Support worker",
   support_coordinator: "Care coordinator",
   managing_director: "Director",
-  allied_health: "Allied health",
 };
 
 export function roleWords(role?: string | null): string | null {
