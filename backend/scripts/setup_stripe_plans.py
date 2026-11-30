@@ -10,9 +10,11 @@ or URL first, so re-running never creates duplicates.
     ... --apply
 
 Creates, if missing:
-  - CareCliQ Micro / Small / Medium products (tax code txcd_10103001, SaaS)
+  - CareCliQ Small / Medium / Large products (tax code txcd_10103001, SaaS)
   - monthly AUD prices excluding GST, with the lookup keys stripe_service.py
-    reads: micro_monthly ($125), small_monthly ($250), medium_monthly ($400)
+    reads: small_monthly ($280), medium_monthly ($680), large_monthly ($880).
+    Micro (micro_monthly) is off sale and no longer created. Enterprise has
+    no self-serve price.
   - a webhook endpoint for the five events stripe_service.handle_webhook_event
     handles. Its signing secret is printed once: set it as the API's
     STRIPE_WEBHOOK_SECRET.
@@ -29,9 +31,9 @@ import sys
 import stripe
 
 PLANS = [
-    ("micro_monthly", "CareCliQ Micro", 12500),
-    ("small_monthly", "CareCliQ Small", 25000),
-    ("medium_monthly", "CareCliQ Medium", 40000),
+    ("small_monthly", "CareCliQ Small", 28000),
+    ("medium_monthly", "CareCliQ Medium", 68000),
+    ("large_monthly", "CareCliQ Large", 88000),
 ]
 TAX_CODE = "txcd_10103001"  # Software as a service, business use
 WEBHOOK_EVENTS = [

@@ -271,7 +271,7 @@ def _require_org(organization_id: str) -> dict:
 class SubscriptionUpdate(BaseModel):
     # Only the plans on sale (platform_billing.ON_SALE_TIERS); organisations
     # already on Micro keep it until moved.
-    plan_tier: Literal["small", "medium"] | None = None
+    plan_tier: Literal["small", "medium", "large", "enterprise"] | None = None
     # ISO date or datetime; an empty string ends free access now.
     access_override_until: str | None = None
     access_override_reason: str | None = Field(default=None, max_length=300)

@@ -51,6 +51,11 @@ export function usePlanPrices() {
 
   return {
     loaded: plans !== null,
+    /** False once loaded when Stripe has no price for the tier yet, so the
+     * page offers "Talk to us" instead of a checkout that would fail. */
+    available(tier: string) {
+      return plans === null || plans.length === 0 || Boolean(live(tier));
+    },
     priceFor(tier: string, fallback: number) {
       return live(tier)?.amount ?? fallback;
     },
@@ -61,9 +66,10 @@ export function usePlanPrices() {
   };
 }
 
-/** $280, or $280.50 when there are cents. */
+/** $280, $1,800, or $280.50 when there are cents. */
 export function formatPlanPrice(amount: number) {
-  return Number.isInteger(amount) ? `$${amount}` : `$${amount.toFixed(2)}`;
+  const digits = Number.isInteger(amount) ? 0 : 2;
+  return `$${amount.toLocaleString("en-AU", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }
 
 /** "$11.20 per user with 25 users", worked out from the live price. */

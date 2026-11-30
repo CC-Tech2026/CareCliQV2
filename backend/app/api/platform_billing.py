@@ -55,7 +55,7 @@ async def check_signup_org_abbrev(value: str):
 
 # The plans on sale. "micro" stays in stripe_service.PLAN_TIERS so
 # organisations already on it keep working, but nobody can choose it now.
-ON_SALE_TIERS = ("small", "medium")
+ON_SALE_TIERS = ("small", "medium", "large")
 
 
 @router.get("/signup/plans")
