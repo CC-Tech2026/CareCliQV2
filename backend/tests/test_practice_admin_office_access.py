@@ -98,6 +98,9 @@ EXPECTED_WORK_ROUTES = {
     "/api/coordinator/workers/{worker_id}/availability",
     "/api/coordinator/workers/{worker_id}/clients",
     "/api/coordinator/workers/{worker_id}/conflicts",
+    # Participant details for office work
+    "/api/office/participants",
+    "/api/office/participants/{participant_id}",
 }
 
 
@@ -494,3 +497,56 @@ def test_assign_client_route_checks_the_organisation():
         with pytest.raises(HTTPException):
             _run(api.unassign_worker_from_client("w-a", "p-b", COORD))
     assert made["practitioner_allocations"].updated is None
+
+
+# ── Participant details for office work ──────────────────────────────────
+
+CLINICAL_KEYS = {
+    "primary_disability", "allergies", "communication_preferences", "risk_level", "risk_triggers",
+    "risk_management_plan", "restricted_behavioural_notes", "behaviour_support_plan", "medications",
+    "medical_alerts", "current_conditions", "behavioural_notes", "background_summary", "worker_notes",
+    "previous_visit_notes", "gp_name", "gp_phone", "gp_practice", "goals", "sensory_preferences",
+    "communication_guidance", "daily_routine", "likes_dislikes", "biological_sex", "emergency_contact",
+    "next_of_kin", "total_budget", "used_budget", "is_purged", "pii_encrypted",
+}
+
+
+def test_office_columns_hold_nothing_clinical():
+    from backend.app.api import office_participants as api
+
+    assert not CLINICAL_KEYS & set(api.OFFICE_COLUMNS)
+    full_row = {k: "x" for k in (*api.OFFICE_COLUMNS, *CLINICAL_KEYS)}
+    assert set(api._only_office(full_row)) == set(api.OFFICE_COLUMNS)
+
+
+def test_office_edit_only_touches_contact_fields():
+    from backend.app.api import office_participants as api
+
+    allowed = set(api.OfficeParticipantUpdate.model_fields)
+    assert allowed <= set(api.OFFICE_COLUMNS)
+    assert not allowed & {"plan_start_date", "plan_end_date", "ndis_number", "address", "full_name",
+                          "plan_management_type", "organization_id", *CLINICAL_KEYS}
+    body = api.OfficeParticipantUpdate.model_validate({"phone": "1", "medications": "x"})
+    assert body.model_dump(exclude_unset=True) == {"phone": "1"}
+
+
+def test_office_participant_is_org_scoped_and_hides_purged():
+    from backend.app.api import office_participants as api
+
+    client, _ = _fake_db(participants=[
+        {"id": "p-a", "organization_id": ORG_A, "full_name": "A", "medications": "secret"},
+        {"id": "p-b", "organization_id": OTHER_ORG, "full_name": "B"},
+        {"id": "p-gone", "organization_id": ORG_A, "full_name": "C", "is_purged": True},
+    ])
+    with _switch(True), patch.object(api, "get_supabase_admin", return_value=client),             patch.object(api, "log_participant_read", new=AsyncMock()):
+        row = _run(api.get_office_participant("p-a", PADMIN))
+        assert row["full_name"] == "A" and "medications" not in row
+        for pid in ("p-b", "p-gone"):
+            with pytest.raises(HTTPException) as exc:
+                _run(api.get_office_participant(pid, PADMIN))
+            assert exc.value.status_code == 404
+    with _switch(False):
+        with pytest.raises(HTTPException):
+            _run(api.get_office_participant("p-a", PADMIN))
+    with pytest.raises(HTTPException):
+        _run(api.get_office_participant("p-a", WORKER))

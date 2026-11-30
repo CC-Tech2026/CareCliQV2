@@ -66,6 +66,8 @@ PRACTICE_ADMIN_WORK_PATHS = tuple(re.compile(p) for p in (
     r"^/api/coordinator/workers/availability$",
     r"^/api/coordinator/workers/[^/]+/(availability|conflicts|clients)$",
     r"^/api/assignments(/|$)",
+    # Participant details for office work only (office_participants.py).
+    r"^/api/office/participants(/|$)",
 ))
 
 

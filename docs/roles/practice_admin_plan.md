@@ -9,9 +9,10 @@ Status: step 1 approved 2026-11-30 and built on branch `feat/roles-step1-admin-c
 - **Invitations and role change** offer `practice_admin` only while the switch is on (read uncached).
 - **Settings endpoint** `GET/PUT /api/organization/practice-admin` (switch and role names; managing director changes them; clears the cache).
 - **Scheduling (step 3 part 2, 2026-12-01), organisation-wide:** `coordinator.py` `_require_scheduler` on the shift list, create, bulk, unassigned, schedule, cancel, assign, unassign, offer, reassign, overdue-unassigned, available workers, conflicts, a worker's clients and availability (read); `shift_series.py` (recurring shifts); `assignments.py` (who is allocated to whom; add and remove check the participant, worker and allocation are in the caller's organisation). Available workers come without home address, date of birth, emergency contact or employment details. Still coordinator/director only: the team page (`/coordinator/team`, staff profiles), shift briefings, shift detail and messages, live shifts, pay previews and ledgers, setting a worker's availability, call-outs, sleepovers.
-- Pre-existing, not changed for other roles: `DELETE /assignments/{id}` and `POST /assignments` don't check the organisation for coordinators and directors (an id from another organisation would be acted on). Worth fixing separately.
+- Fixed for every role (6f211cf4): allocation create and remove (`/assignments`, `/coordinator/workers/{id}/assign-client`) now check the organisation; before, an id from another organisation was acted on.
+- **Participant details for office work (step 3 part 3):** `GET /api/office/participants` (search by name or NDIS number), `GET /api/office/participants/{id}`, `PATCH` for contact and scheduling fields only (preferred name, email, phone, preferred schedule, the external support coordinator's details). Selects a fixed column list (`OFFICE_COLUMNS`), never the full record, so a new column stays out until added there. Plan dates, funding, NDIS number and address stay on the coordinator pages. Checked end to end against the local practice database.
 
-Next in step 3: the participant admin projection, due dates, the clinical grant, invoicing (needs open decisions 1, 2 and 4). Written 2026-11-28 from a read of `develop` at 727eb484.
+Next in step 3: due dates, the clinical grant, invoicing (needs open decisions 1, 2 and 4). Written 2026-11-28 from a read of `develop` at 727eb484.
 Source brief: "CareCliQ: Practice Coordinator Role for PBS Practices" design note.
 
 ---

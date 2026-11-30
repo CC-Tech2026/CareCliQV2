@@ -1,0 +1,165 @@
+"""Participants for office work: the details a practice coordinator
+(practice_admin) needs for intake, scheduling and billing, and nothing
+clinical (docs/roles/practice_admin_plan.md, "participant admin projection").
+
+The participant record also holds diagnoses, medications, behaviour support
+and risk details, GP details and worker notes. Rather than stripping those
+from the full record, these endpoints select only OFFICE_COLUMNS, so a column
+added to the table later stays out until someone adds it here.
+
+Coordinators and the director can use these too, but they have the full
+participant pages already.
+"""
+
+from __future__ import annotations
+
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from ..core.access import can_manage_intake, get_user_id, get_user_organization_id
+from ..core.security import get_current_user
+from ..services import audit_service
+from ..services.access_log_service import log_participant_read
+from ..services.supabase_client import get_supabase_admin
+
+router = APIRouter(prefix="/office/participants", tags=["office-participants"])
+
+OFFICE_COLUMNS = (
+    "id",
+    "organization_id",
+    "branch_id",
+    "full_name",
+    "preferred_name",
+    "ndis_number",
+    "date_of_birth",
+    "email",
+    "phone",
+    "address",
+    "plan_status",
+    "plan_start_date",
+    "plan_end_date",
+    "plan_management_type",
+    "service_category",
+    "upcoming_review_date",
+    "preferred_schedule",
+    "case_manager_name",
+    "case_manager_phone",
+    "case_manager_email",
+    "care_coordinator_id",
+    "assigned_worker_id",
+    "created_at",
+)
+# is_purged is read to drop de-identified records, never returned.
+_SELECT = ", ".join((*OFFICE_COLUMNS, "is_purged"))
+
+
+class OfficeParticipantUpdate(BaseModel):
+    """Contact and scheduling details only. Plan dates, funding and the
+    address (which moves upcoming shifts) stay on the coordinator pages."""
+
+    preferred_name: Optional[str] = Field(default=None, max_length=120)
+    email: Optional[str] = Field(default=None, max_length=254)
+    phone: Optional[str] = Field(default=None, max_length=40)
+    preferred_schedule: Optional[str] = Field(default=None, max_length=1000)
+    case_manager_name: Optional[str] = Field(default=None, max_length=200)
+    case_manager_phone: Optional[str] = Field(default=None, max_length=40)
+    case_manager_email: Optional[str] = Field(default=None, max_length=254)
+
+
+def _org(user: dict) -> str:
+    if not can_manage_intake(user):
+        raise HTTPException(status_code=403, detail="Office access required.")
+    org_id = get_user_organization_id(user)
+    if not org_id:
+        raise HTTPException(status_code=403, detail="Organization membership required.")
+    return str(org_id)
+
+
+def _one(org_id: str, participant_id: str) -> dict:
+    rows = (
+        get_supabase_admin()
+        .table("participants")
+        .select(_SELECT)
+        .eq("id", participant_id)
+        .eq("organization_id", org_id)
+        .limit(1)
+        .execute()
+        .data
+        or []
+    )
+    rows = [r for r in rows if r.get("is_purged") is not True]
+    if not rows:
+        raise HTTPException(status_code=404, detail="Participant not found.")
+    return _only_office(rows[0])
+
+
+def _only_office(row: dict) -> dict:
+    """Belt and braces: whatever the query returned, only office columns leave."""
+    return {k: row.get(k) for k in OFFICE_COLUMNS}
+
+
+@router.get("")
+async def list_office_participants(
+    search: Optional[str] = Query(default=None, max_length=100),
+    limit: int = Query(default=500, ge=1, le=2000),
+    current_user: dict = Depends(get_current_user),
+):
+    org_id = _org(current_user)
+    query = (
+        get_supabase_admin()
+        .table("participants")
+        .select(_SELECT)
+        .eq("organization_id", org_id)
+        .order("full_name")
+        .limit(limit)
+    )
+    term = (search or "").strip().replace(",", " ").replace("%", "")
+    if term:
+        query = query.or_(f"full_name.ilike.%{term}%,preferred_name.ilike.%{term}%,ndis_number.ilike.%{term}%")
+    return [_only_office(r) for r in (query.execute().data or []) if r.get("is_purged") is not True]
+
+
+@router.get("/{participant_id}")
+async def get_office_participant(participant_id: str, current_user: dict = Depends(get_current_user)):
+    org_id = _org(current_user)
+    row = _one(org_id, participant_id)
+    await log_participant_read(
+        participant_id,
+        user_id=get_user_id(current_user),
+        organization_id=org_id,
+        purpose="Office details",
+    )
+    return row
+
+
+@router.patch("/{participant_id}")
+async def update_office_participant(
+    participant_id: str,
+    body: OfficeParticipantUpdate,
+    current_user: dict = Depends(get_current_user),
+):
+    org_id = _org(current_user)
+    _one(org_id, participant_id)  # 404 when not this organisation's
+    changes = {k: (v.strip() if isinstance(v, str) else v) for k, v in body.model_dump(exclude_unset=True).items()}
+    if not changes:
+        raise HTTPException(status_code=422, detail="Nothing to change.")
+    (
+        get_supabase_admin()
+        .table("participants")
+        .update(changes)
+        .eq("id", participant_id)
+        .eq("organization_id", org_id)
+        .execute()
+    )
+    try:
+        await audit_service.log_action(
+            action_type="participant.office_details_updated",
+            entity_type="participant", entity_id=participant_id,
+            user_id=str(get_user_id(current_user)), organization_id=org_id,
+            details={"fields": sorted(changes)},
+        )
+    except Exception:
+        pass
+    return _one(org_id, participant_id)
