@@ -220,6 +220,7 @@ export function endVoluntaryLogout(): void {
 export function defaultHomePathForRole(role: string): string {
   if (role === "super_admin") return "/admin/dashboard";
   if (role === "participant") return "/participant-portal";
+  if (role === "practice_admin") return "/office";
   return "/hub";
 }
 

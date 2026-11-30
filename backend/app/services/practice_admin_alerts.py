@@ -98,7 +98,7 @@ async def notify_new_referral(
         title="New referral",
         message=f"{name} has been referred{f' ({source})' if source else ''}. It's on the onboarding board.",
         reference_key=f"practice-admin:referral:{intake['id']}",
-        action_url="/md/onboarding",
+        action_url="/office/onboarding",
         exclude_user_id=added_by,
     )
 

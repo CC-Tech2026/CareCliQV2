@@ -36,6 +36,8 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { apiFetch } from "@/lib/api-fetch";
 import { useReAuth } from "@/hooks/useReAuth";
+import { useOrgQuery } from "@/hooks/useOrgQuery";
+import { getPracticeAdminSettings } from "@/services/officeService";
 
 const ROLE_OPTIONS = [
   {
@@ -51,6 +53,8 @@ const ROLE_OPTIONS = [
     accessKey: "hub.invite.role.coordinatorAccess",
   },
 ] as const;
+
+type RoleOption = { value: string; label: string; desc: string; access: string };
 
 interface InviteModalProps {
   open: boolean;
@@ -95,11 +99,36 @@ export function InviteModal({
 
   const [copied, setCopied] = useState(false);
 
+  // The practice coordinator is offered only while the organisation has the
+  // role switched on (the server checks too), under the organisation's name.
+  const practiceAdmin = useOrgQuery(["practice-admin-setting"], {
+    queryFn: getPracticeAdminSettings,
+    retry: false,
+    enabled: open,
+  });
+  const roleOptions = useMemo<RoleOption[]>(() => {
+    const options: RoleOption[] = ROLE_OPTIONS.map((o) => ({
+      value: o.value,
+      label: translate(o.labelKey),
+      desc: translate(o.descKey),
+      access: translate(o.accessKey),
+    }));
+    if (practiceAdmin.data?.enabled) {
+      options.push({
+        value: "practice_admin",
+        label: practiceAdmin.data.labels?.practice_admin || "Practice coordinator",
+        desc: "Office staff: referrals, the roster, service agreements and billing details, organisation-wide.",
+        access: "No session notes, clinical records, incidents or pay.",
+      });
+    }
+    return options;
+  }, [practiceAdmin.data, translate]);
+
   const selectedRole = useMemo(() => {
-    return ROLE_OPTIONS.find(
+    return roleOptions.find(
       (r) => r.value === role
     );
-  }, [role]);
+  }, [role, roleOptions]);
 
   function resetState() {
     setEmail("");
@@ -308,12 +337,12 @@ export function InviteModal({
                 </SelectTrigger>
 
                 <SelectContent>
-                  {ROLE_OPTIONS.map((option) => (
+                  {roleOptions.map((option) => (
                     <SelectItem
                       key={option.value}
                       value={option.value}
                     >
-                      {translate(option.labelKey)}
+                      {option.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -322,11 +351,11 @@ export function InviteModal({
               {selectedRole && (
                 <div className="rounded-xl border border-violet-100 bg-violet-50 px-4 py-3">
                   <p className="text-xs font-medium text-[#1A1A2E]">
-                    {translate(selectedRole.labelKey)}
+                    {selectedRole.label}
                   </p>
 
                   <p className="mt-1 text-[11px] leading-relaxed text-[#6C5B8A]">
-                    {translate(selectedRole.descKey)}
+                    {selectedRole.desc}
                   </p>
 
                   <div className="mt-3 flex items-start gap-2 text-[11px] text-[#E8457A]">
@@ -336,7 +365,7 @@ export function InviteModal({
                     />
 
                     <span>
-                      {translate(selectedRole.accessKey)}
+                      {selectedRole.access}
                     </span>
                   </div>
                 </div>
@@ -366,7 +395,7 @@ export function InviteModal({
 
                 <p className="mt-0.5 text-xs text-muted-foreground">
                   {result.email} ·{" "}
-                  {translate(ROLE_OPTIONS.find((r) => r.value === result.role)?.labelKey ?? result.role)}
+                  {roleOptions.find((r) => r.value === result.role)?.label ?? result.role}
                 </p>
               </div>
             </div>

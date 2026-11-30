@@ -46,7 +46,11 @@ export type UserRole =
   | "support_worker"
   | "managing_director"
   | "super_admin"
-  | "participant";
+  | "participant"
+  // Practice coordinator: office staff in a PBS practice (bookings, intake,
+  // agreements, billing; never clinical). Only works while the organisation
+  // has the role switched on (practice_admin_enabled).
+  | "practice_admin";
 export type AccountType = "independent_worker" | "small_provider";
 
 export type DeactivationReason = "credentials" | "training" | "credentials_training" | "manual";
@@ -70,6 +74,10 @@ export interface AuthUser {
   is_active?: boolean;
   deactivation_reason?: DeactivationReason | null;
   deactivation_note?: string | null;
+  /** practice_admin only: whether the organisation has the role switched on. */
+  practice_admin_enabled?: boolean;
+  /** practice_admin only: what this organisation calls the role. */
+  role_label?: string | null;
 }
 
 export type LoginResult =
@@ -151,6 +159,8 @@ function mapAuthUser(data: { user: Record<string, unknown> }): AuthUser {
     is_active: user.is_active === false ? false : true,
     deactivation_reason: (user.deactivation_reason as DeactivationReason | null | undefined) ?? null,
     deactivation_note: (user.deactivation_note as string | null | undefined) ?? null,
+    practice_admin_enabled: user.practice_admin_enabled === true,
+    role_label: typeof user.role_label === "string" ? user.role_label : null,
   };
 }
 

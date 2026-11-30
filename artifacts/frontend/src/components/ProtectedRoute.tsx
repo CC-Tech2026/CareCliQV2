@@ -39,6 +39,7 @@ const ROLE_LABEL_KEYS: Record<UserRole, string> = {
   managing_director: "protected.role.managingDirector",
   super_admin: "protected.role.superAdmin",
   participant: "protected.role.participant",
+  practice_admin: "protected.role.practiceAdmin",
 };
 
 /**

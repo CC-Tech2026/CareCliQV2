@@ -1,0 +1,234 @@
+/**
+ * The practice coordinator's office pages (role practice_admin). Every call
+ * here is one the backend opens to that role (backend/app/core/security.py,
+ * PRACTICE_ADMIN_WORK_PATHS); nothing clinical.
+ */
+import { apiFetch } from "@/lib/api-fetch";
+import { jsonFetch } from "@/services/http";
+
+const json = { "Content-Type": "application/json" };
+
+// ── Participants (office details only) ───────────────────────────────────
+
+export type OfficeParticipant = {
+  id: string;
+  full_name: string;
+  preferred_name?: string | null;
+  ndis_number?: string | null;
+  date_of_birth?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  plan_status?: string | null;
+  plan_start_date?: string | null;
+  plan_end_date?: string | null;
+  plan_management_type?: string | null;
+  service_category?: string | null;
+  upcoming_review_date?: string | null;
+  preferred_schedule?: string | null;
+  case_manager_name?: string | null;
+  case_manager_phone?: string | null;
+  case_manager_email?: string | null;
+  assigned_worker_id?: string | null;
+};
+
+export type OfficeParticipantUpdate = Partial<
+  Pick<
+    OfficeParticipant,
+    "preferred_name" | "email" | "phone" | "preferred_schedule" | "case_manager_name" | "case_manager_phone" | "case_manager_email"
+  >
+>;
+
+export function listOfficeParticipants(search?: string) {
+  const qs = search ? `?search=${encodeURIComponent(search)}` : "";
+  return jsonFetch<OfficeParticipant[]>(`/api/office/participants${qs}`);
+}
+
+export function getOfficeParticipant(id: string) {
+  return jsonFetch<OfficeParticipant>(`/api/office/participants/${encodeURIComponent(id)}`);
+}
+
+export function updateOfficeParticipant(id: string, changes: OfficeParticipantUpdate) {
+  return jsonFetch<OfficeParticipant>(`/api/office/participants/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: json,
+    body: JSON.stringify(changes),
+  });
+}
+
+// ── Due dates ────────────────────────────────────────────────────────────
+
+export type DueKind = "plan_end" | "review" | "bsp_review";
+
+export type DueItem = {
+  kind: DueKind;
+  participant_id: string;
+  participant_name: string;
+  due_date: string;
+  days_left: number;
+  label: string;
+};
+
+export function listDueDates(days = 30) {
+  return jsonFetch<DueItem[]>(`/api/office/due-dates?days=${days}`);
+}
+
+// ── Agreements and billing for one participant ───────────────────────────
+
+export type OfficeAgreement = {
+  id: string;
+  status?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  plan_management_type?: string | null;
+  plan_manager_name?: string | null;
+  signed_date?: string | null;
+};
+
+export function listParticipantAgreements(participantId: string) {
+  return jsonFetch<OfficeAgreement[]>(`/api/participants/${encodeURIComponent(participantId)}/service-agreements`);
+}
+
+export async function openAgreementDocument(agreementId: string) {
+  const res = await apiFetch(`/api/service-agreements/${encodeURIComponent(agreementId)}/document`);
+  if (!res.ok) throw new Error("The agreement couldn't be opened.");
+  const url = URL.createObjectURL(await res.blob());
+  window.open(url, "_blank", "noopener");
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+export type CurrentBillingPeriod = {
+  current_plan_management_type?: string | null;
+  open_period?: { started_at?: string | null; plan_management_type?: string | null } | null;
+  message?: string | null;
+};
+
+export function getCurrentBillingPeriod(participantId: string) {
+  return jsonFetch<CurrentBillingPeriod>(
+    `/api/participants/${encodeURIComponent(participantId)}/billing-periods/current`,
+  );
+}
+
+// ── Roster ───────────────────────────────────────────────────────────────
+
+export type OfficeShift = {
+  id: string;
+  worker_id?: string | null;
+  worker_name?: string | null;
+  participant_id?: string | null;
+  participant_name?: string | null;
+  shift_type?: string | null;
+  scheduled_start: string;
+  scheduled_end?: string | null;
+  duration_minutes?: number | null;
+  status: string;
+  cannot_attend_reason?: string | null;
+};
+
+/** Unassigned shifts are stored with this placeholder worker id
+ *  (UNASSIGNED_SHIFT_PLACEHOLDER_ID in backend/app/api/coordinator.py). */
+const UNASSIGNED_WORKER_ID = "00000000-0000-0000-0000-000000000000";
+
+export function hasWorker(s: Pick<OfficeShift, "worker_id" | "status">) {
+  return !!s.worker_id && s.worker_id !== UNASSIGNED_WORKER_ID && s.status !== "unassigned";
+}
+
+export function listShifts(startDate: string, endDate: string) {
+  const qs = new URLSearchParams({ start_date: startDate, end_date: endDate, limit: "2000" });
+  return jsonFetch<OfficeShift[]>(`/api/coordinator/shifts?${qs}`);
+}
+
+export type AvailableWorker = {
+  id: string;
+  full_name?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  availability_status: "available" | "warning" | "unavailable";
+  conflicts?: { message?: string; severity?: string }[];
+  skill_warnings?: { message?: string; severity?: string }[];
+};
+
+export function listAvailableWorkers(start: string, end: string, participantId?: string | null) {
+  const qs = new URLSearchParams({ shift_start: start, shift_end: end });
+  if (participantId) qs.set("participant_id", participantId);
+  return jsonFetch<AvailableWorker[]>(`/api/coordinator/available-workers?${qs}`);
+}
+
+export function createShift(body: { participant_id: string; scheduled_start: string; scheduled_end: string; worker_id?: string }) {
+  if (body.worker_id) {
+    return jsonFetch<unknown>("/api/coordinator/shifts", { method: "POST", headers: json, body: JSON.stringify(body) });
+  }
+  const { worker_id: _unused, ...rest } = body;
+  return jsonFetch<unknown>("/api/coordinator/shifts/unassigned", { method: "POST", headers: json, body: JSON.stringify(rest) });
+}
+
+export function assignShift(shiftId: string, workerId: string, confirmConflicts = false) {
+  return jsonFetch<unknown>(`/api/coordinator/shifts/${encodeURIComponent(shiftId)}/assign`, {
+    method: "PUT",
+    headers: json,
+    body: JSON.stringify({ worker_id: workerId, confirm_conflicts: confirmConflicts }),
+  });
+}
+
+export function unassignShift(shiftId: string) {
+  return jsonFetch<unknown>(`/api/coordinator/shifts/${encodeURIComponent(shiftId)}/unassign`, { method: "PUT" });
+}
+
+export function rescheduleShift(shiftId: string, scheduledStart: string, scheduledEnd: string) {
+  return jsonFetch<unknown>(`/api/coordinator/shifts/${encodeURIComponent(shiftId)}/schedule`, {
+    method: "PATCH",
+    headers: json,
+    body: JSON.stringify({ scheduled_start: scheduledStart, scheduled_end: scheduledEnd }),
+  });
+}
+
+export function cancelShift(shiftId: string) {
+  return jsonFetch<unknown>(`/api/coordinator/shifts/${encodeURIComponent(shiftId)}/cancel`, { method: "PATCH" });
+}
+
+// ── Inbox (the user's own notifications) ─────────────────────────────────
+
+export type InboxItem = {
+  id: string;
+  title: string;
+  body?: string | null;
+  severity?: string | null;
+  created_at: string;
+  read_at?: string | null;
+  is_read?: boolean;
+  action_url?: string | null;
+};
+
+export async function listInbox() {
+  const data = await jsonFetch<{ notifications: InboxItem[] }>("/api/worker/notifications?days=90&limit=100");
+  return data.notifications ?? [];
+}
+
+export function markInboxRead(id: string) {
+  return jsonFetch<unknown>(`/api/worker/notifications/${encodeURIComponent(id)}/read`, { method: "POST" });
+}
+
+export function markInboxAllRead() {
+  return jsonFetch<unknown>("/api/worker/notifications/read-all", { method: "POST" });
+}
+
+// ── Director's setting ───────────────────────────────────────────────────
+
+export type PracticeAdminSettings = {
+  enabled: boolean;
+  custom_labels: Record<string, string>;
+  labels: Record<string, string>;
+  can_change: boolean;
+};
+
+export function getPracticeAdminSettings() {
+  return jsonFetch<PracticeAdminSettings>("/api/organization/practice-admin");
+}
+
+export function savePracticeAdminSettings(body: { enabled?: boolean; role_labels?: Record<string, string | null> }) {
+  return jsonFetch<PracticeAdminSettings>("/api/organization/practice-admin", {
+    method: "PUT",
+    headers: json,
+    body: JSON.stringify(body),
+  });
+}

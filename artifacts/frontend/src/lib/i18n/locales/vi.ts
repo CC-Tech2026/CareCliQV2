@@ -3480,6 +3480,7 @@ export const vi: Dict = {
   "protected.goBack": "Quay lại",
   "protected.role.managingDirector": "Giám đốc điều hành (CareCliQ Executive)",
   "protected.role.participant": "Người tham gia",
+  "protected.role.practiceAdmin": "Điều phối viên văn phòng",
   "protected.role.supportCoordinator": "Điều phối viên hỗ trợ (CareCliQ Parent)",
   "protected.role.supportWorker": "Nhân viên hỗ trợ (CareCliQ Child)",
   "protected.title": "Truy cập bị hạn chế",

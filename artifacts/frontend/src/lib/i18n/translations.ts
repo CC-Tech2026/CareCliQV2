@@ -3046,6 +3046,7 @@ export const en: Dict = {
   "protected.role.supportWorker": "Support Worker (CareCliQ Child)",
   "protected.role.managingDirector": "Managing Director (CareCliQ Executive)",
   "protected.role.participant": "Participant",
+  "protected.role.practiceAdmin": "Practice Coordinator",
 
   // Shift stage banner
   "shift.banner.arrived": "Arrived: {name}",

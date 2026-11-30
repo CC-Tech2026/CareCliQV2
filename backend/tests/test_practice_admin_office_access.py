@@ -102,6 +102,8 @@ EXPECTED_WORK_ROUTES = {
     "/api/office/participants",
     "/api/office/participants/{participant_id}",
     "/api/office/due-dates",
+    "/api/platform-billing/access",
+    "/api/me/access-grants",
     # Their own inbox
     "/api/worker/notifications",
     "/api/worker/notifications/read-all",

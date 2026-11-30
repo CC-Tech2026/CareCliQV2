@@ -69,6 +69,12 @@ COORDINATOR_ROLES = frozenset({"support_coordinator", "managing_director"})
 VALID_INVITE_ROLES = ("support_worker", "support_coordinator")
 
 
+def _role_fields(role: str, org_id: str | None) -> dict:
+    from .auth import _practice_admin_fields
+
+    return _practice_admin_fields(role, org_id)
+
+
 def invite_roles_for(org_id: str | None) -> tuple[str, ...]:
     """Roles this organisation can invite or move someone into. The practice
     coordinator (practice_admin) only while the organisation's switch is on;
@@ -1189,6 +1195,7 @@ async def accept_invite(token: str, body: InviteAcceptRequest):
         "access_token": access_token,
         "token_type": "bearer",
         "user": {
+            **_role_fields(role, org_id),
             "id": user_id,
             "email": email,
             "full_name": body.full_name,

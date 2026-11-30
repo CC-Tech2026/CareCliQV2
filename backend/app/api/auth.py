@@ -755,6 +755,7 @@ async def _finalize_login_response(
         "access_token": token,
         "token_type": "bearer",
         "user": {
+            **_practice_admin_fields(role, organization_id),
             "id": str(auth_user.id),
             "email": str(auth_user.email),
             "full_name": full_name,
@@ -1268,6 +1269,21 @@ async def logout():
     return {"message": "Logged out successfully"}
 
 
+def _practice_admin_fields(role: Optional[str], org_id: Optional[str]) -> dict:
+    """For a practice coordinator: whether their organisation has the role
+    switched on, and what it calls the role. Display only; the server checks
+    the switch on every request itself."""
+    if role != "practice_admin" or not org_id:
+        return {}
+    from ..services import practice_admin_settings
+
+    settings_ = practice_admin_settings.get_settings(str(org_id))
+    return {
+        "practice_admin_enabled": settings_["enabled"],
+        "role_label": settings_["labels"].get("practice_admin"),
+    }
+
+
 @router.get("/me")
 async def get_me(current_user: dict = Depends(get_current_user)):
     user_id = current_user.get("sub")
@@ -1276,8 +1292,11 @@ async def get_me(current_user: dict = Depends(get_current_user)):
     if onboarding_complete is None:
         onboarding_complete = True
     full_name = (profile.get("full_name") or "").strip() or None
+    role = profile.get("role") or current_user.get("role", "support_worker")
+    org_id = profile.get("organization_id") or current_user.get("organization_id")
     return {
         "user": {
+            **_practice_admin_fields(role, org_id),
             "id": user_id,
             "email": current_user.get("email"),
             "full_name": full_name,

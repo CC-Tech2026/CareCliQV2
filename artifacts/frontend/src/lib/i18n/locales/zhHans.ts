@@ -3480,6 +3480,7 @@ export const zhHans: Dict = {
   "protected.goBack": "返回",
   "protected.role.managingDirector": "董事总经理（CareCliQ Executive）",
   "protected.role.participant": "参与者",
+  "protected.role.practiceAdmin": "办公室协调员",
   "protected.role.supportCoordinator": "支持协调员（CareCliQ Parent）",
   "protected.role.supportWorker": "支持工作者（CareCliQ Child）",
   "protected.title": "访问受限",

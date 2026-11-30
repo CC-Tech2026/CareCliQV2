@@ -1,5 +1,6 @@
 import { SettingsNavigation, resolveSettingsSection } from "@/components/settings/SettingsNavigation";
 import { VoiceTranscriptionCard } from "@/components/settings/VoiceTranscriptionCard";
+import { PracticeCoordinatorCard } from "@/components/settings/PracticeCoordinatorCard";
 import { PageHeader } from "@/components/layout/PageKit";
 import { BillingSection } from "@/components/settings/BillingSection";
 import { DelegatedAccessSection } from "@/components/settings/DelegatedAccessSection";
@@ -2476,7 +2477,10 @@ export default function Settings() {
         )}
 
         {activeSection === "delegatedAccess" && isMD && (
-          <DelegatedAccessSection />
+          <>
+            <div className="mb-4"><PracticeCoordinatorCard /></div>
+            <DelegatedAccessSection />
+          </>
         )}
 
         {activeSection === "delegatedAccess" && !isMD && seesOwnGrants && <MyTemporaryAccess />}

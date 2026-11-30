@@ -135,6 +135,11 @@ import CoordinatorTravelExpenses from "@/pages/coordinator-travel-expenses";
 import PayrollTimesheetsPage from "@/pages/payroll-timesheets";
 import WorkerAccessibility from "@/pages/worker-accessibility";
 import AccountSecure from "@/pages/account-secure";
+import OfficeTodayPage from "@/pages/office/today";
+import OfficeParticipantsPage from "@/pages/office/participants";
+import OfficeRosterPage from "@/pages/office/roster";
+import OfficeOnboardingPage from "@/pages/office/onboarding";
+import OfficeInboxPage from "@/pages/office/inbox";
 import { OfflineSyncProvider } from "@/contexts/OfflineSyncContext";
 import { AccessibilityProvider } from "@/contexts/AccessibilityContext";
 
@@ -154,6 +159,10 @@ const ADMIN_ROLES = ["super_admin"] as const;
 // Participants Portal — a participant only, scoped to their own record via
 // participant_id, never org-wide like the staff roles above.
 const PARTICIPANT_ROLES = ["participant"] as const;
+
+// Practice coordinator (office staff in a PBS practice). Has its own pages
+// under /office that only call what the backend opens to this role.
+const PRACTICE_ADMIN_ROLES = ["practice_admin"] as const;
 
 // Managing directors live in HubLayout everywhere (a distinct shell befitting
 // their org-wide privileges); everyone else uses the standard AppLayout
@@ -223,6 +232,33 @@ function Router() {
       <Route path="/portal/forgot-password" component={PortalForgotPasswordPage} />
       <Route path="/account/secure" component={AccountSecure} />
       <Route path="/" component={RootRedirect} />
+
+      {/* ── Practice coordinator (office) ─────────────────────────────────── */}
+      <Route path="/office/participants">
+        <ProtectedRoute allowedRoles={[...PRACTICE_ADMIN_ROLES]} redirectTo="/">
+          <OfficeParticipantsPage />
+        </ProtectedRoute>
+      </Route>
+      <Route path="/office/roster">
+        <ProtectedRoute allowedRoles={[...PRACTICE_ADMIN_ROLES]} redirectTo="/">
+          <OfficeRosterPage />
+        </ProtectedRoute>
+      </Route>
+      <Route path="/office/onboarding">
+        <ProtectedRoute allowedRoles={[...PRACTICE_ADMIN_ROLES]} redirectTo="/">
+          <OfficeOnboardingPage />
+        </ProtectedRoute>
+      </Route>
+      <Route path="/office/inbox">
+        <ProtectedRoute allowedRoles={[...PRACTICE_ADMIN_ROLES]} redirectTo="/">
+          <OfficeInboxPage />
+        </ProtectedRoute>
+      </Route>
+      <Route path="/office">
+        <ProtectedRoute allowedRoles={[...PRACTICE_ADMIN_ROLES]} redirectTo="/">
+          <OfficeTodayPage />
+        </ProtectedRoute>
+      </Route>
 
       <Route path="/design-system">
         <ProtectedRoute allowedRoles={[...ALL_ROLES]}>

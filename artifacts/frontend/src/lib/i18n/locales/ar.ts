@@ -3480,6 +3480,7 @@ export const ar: Dict = {
   "protected.goBack": "رجوع",
   "protected.role.managingDirector": "المدير التنفيذي (CareCliQ Executive)",
   "protected.role.participant": "مشارك",
+  "protected.role.practiceAdmin": "منسق المكتب",
   "protected.role.supportCoordinator": "منسق الدعم (CareCliQ Parent)",
   "protected.role.supportWorker": "عامل الدعم (CareCliQ Child)",
   "protected.title": "وصول مقيد",
