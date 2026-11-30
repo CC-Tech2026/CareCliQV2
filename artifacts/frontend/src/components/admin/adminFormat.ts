@@ -29,15 +29,13 @@ export const SEVERITY: Record<AttentionSeverity, { label: string; color: string;
 };
 
 export const PLAN_LABEL: Record<string, string> = {
-  micro: "Micro",
   small: "Small",
   medium: "Medium",
   large: "Large",
   enterprise: "Enterprise",
 };
 
-/** Plans that can be chosen now (2026-11-27 pricing). Micro is no longer on
- *  sale; organisations already on it still show as Micro. */
+/** Plans that can be chosen now (2026-11-27 pricing). */
 export const PLANS_ON_SALE = [
   { tier: "small", label: "Small" },
   { tier: "medium", label: "Medium" },

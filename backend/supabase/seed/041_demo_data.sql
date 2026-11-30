@@ -7,7 +7,7 @@
 --     sarah@sunshine-demo.com / Sarahsunshine#2026
 --   Support Worker / CareScribe Child
 --     amara@sunshine-demo.com / Amarasunshine#2026
---   Allied Health Professional / CareScribe Pro
+--   Support Coordinator (practitioner)
 --     daniel@sunshine-demo.com / Danielsunshine#2026
 --
 -- Run after schema migrations in the Supabase SQL editor.
@@ -17,8 +17,7 @@ BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
--- Product roles are intentionally limited to:
--- support_coordinator, support_worker, allied_health.
+-- Role lists below match migration 276.
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS account_type text DEFAULT 'independent_worker';
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS onboarding_complete boolean DEFAULT true;
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS email_verified boolean DEFAULT false;
@@ -43,7 +42,7 @@ BEGIN
 
     ALTER TABLE public.users
     ADD CONSTRAINT users_role_check
-    CHECK (role IN ('support_coordinator', 'support_worker', 'allied_health'));
+    CHECK (role IN ('support_worker', 'support_coordinator', 'managing_director', 'super_admin', 'participant'));
 END $$;
 
 CREATE TABLE IF NOT EXISTS public.organizations (
@@ -81,7 +80,7 @@ BEGIN
 
     ALTER TABLE public.organization_members
     ADD CONSTRAINT organization_members_role_check
-    CHECK (role IN ('support_coordinator', 'support_worker', 'allied_health'));
+    CHECK (role IN ('support_worker', 'support_coordinator', 'managing_director', 'admin', 'participant'));
 END $$;
 
 CREATE TABLE IF NOT EXISTS public.practitioner_allocations (
@@ -156,7 +155,7 @@ BEGIN
         FROM (VALUES
             ('10000000-0000-4000-8000-000000000101'::uuid, 'sarah@sunshine-demo.com',  'Sarahsunshine#2026',  'Sarah Mitchell', 'support_coordinator', 'small_provider'),
             ('10000000-0000-4000-8000-000000000102'::uuid, 'amara@sunshine-demo.com',  'Amarasunshine#2026',  'Amara Okafor',   'support_worker',      'independent_worker'),
-            ('10000000-0000-4000-8000-000000000103'::uuid, 'daniel@sunshine-demo.com', 'Danielsunshine#2026', 'Daniel Hart',   'allied_health',       'allied_health')
+            ('10000000-0000-4000-8000-000000000103'::uuid, 'daniel@sunshine-demo.com', 'Danielsunshine#2026', 'Daniel Hart',   'support_coordinator', 'small_provider')
         ) AS demo_users(id, email, password, full_name, role_name, account_type)
     LOOP
         INSERT INTO auth.users (
@@ -291,7 +290,7 @@ WITH demo_profiles(id, email, full_name, role_name, account_type) AS (
     VALUES
         ('10000000-0000-4000-8000-000000000101'::uuid, 'sarah@sunshine-demo.com',  'Sarah Mitchell', 'support_coordinator', 'small_provider'),
         ('10000000-0000-4000-8000-000000000102'::uuid, 'amara@sunshine-demo.com',  'Amara Okafor',   'support_worker',      'independent_worker'),
-        ('10000000-0000-4000-8000-000000000103'::uuid, 'daniel@sunshine-demo.com', 'Daniel Hart',   'allied_health',       'allied_health')
+        ('10000000-0000-4000-8000-000000000103'::uuid, 'daniel@sunshine-demo.com', 'Daniel Hart',   'support_coordinator', 'small_provider')
 )
 INSERT INTO public.users (
     id,
@@ -339,7 +338,7 @@ WITH memberships(user_id, role_name) AS (
     VALUES
         ('10000000-0000-4000-8000-000000000101'::uuid, 'support_coordinator'),
         ('10000000-0000-4000-8000-000000000102'::uuid, 'support_worker'),
-        ('10000000-0000-4000-8000-000000000103'::uuid, 'allied_health')
+        ('10000000-0000-4000-8000-000000000103'::uuid, 'support_coordinator')
 )
 INSERT INTO public.organization_members (
     user_id,
@@ -480,7 +479,7 @@ INSERT INTO public.practitioner_allocations (
     (
         '30000000-0000-4000-8000-000000000002'::uuid,
         '10000000-0000-4000-8000-000000000103'::uuid,
-        'allied_health',
+        'supervisor',
         '20000000-0000-4000-8000-000000000001'::uuid,
         '10000000-0000-4000-8000-000000000101'::uuid,
         true

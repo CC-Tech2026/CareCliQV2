@@ -53,8 +53,7 @@ async def check_signup_org_abbrev(value: str):
     return {"available": is_org_abbrev_available(get_supabase_admin(), value)}
 
 
-# The plans on sale. "micro" stays in stripe_service.PLAN_TIERS so
-# organisations already on it keep working, but nobody can choose it now.
+# The plans on sale. Micro was retired in migration 276.
 ON_SALE_TIERS = ("small", "medium", "large")
 
 

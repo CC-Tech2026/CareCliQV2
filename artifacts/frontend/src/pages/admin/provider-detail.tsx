@@ -176,7 +176,7 @@ export default function AdminProviderDetailPage() {
     !org || !panel ? null
     : panel.kind === "plan" ? {
         title: "Change plan", icon: CreditCard,
-        description: `Sets the plan CareCliQ shows and uses for limits. It doesn't change what Stripe charges; change the price in Stripe if that needs to move too.${org.plan_tier === "micro" ? " They're on Micro, which is no longer sold; once moved they can't go back to it." : ""}`,
+        description: `Sets the plan CareCliQ shows and uses for limits. It doesn't change what Stripe charges; change the price in Stripe if that needs to move too.`,
         body: (
           <>
             <Field label="Plan">

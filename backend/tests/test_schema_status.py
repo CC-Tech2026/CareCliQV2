@@ -33,28 +33,41 @@ def test_the_real_newest_migrations_are_parsed():
     assert ("organizations", "voice_transcription_enabled") in ss.objects_in(sql)
 
 
+# The newest migrations may only change constraints and add nothing to
+# probe, so the check logic is tested against a fixed column.
+_PROBED = [("organizations", "plan_tier")]
+
+
 def test_up_to_date_only_when_nothing_is_pending_and_the_api_sees_it_all():
     files = ss.migration_files()
-    with patch.object(ss, "_applied", return_value=set(files)), patch.object(ss, "_visible", return_value=True):
+    with patch.object(ss, "objects_in", return_value=_PROBED), \
+         patch.object(ss, "_applied", return_value=set(files)), \
+         patch.object(ss, "_visible", return_value=True):
         s = ss.check(fresh=True)
     assert s["pending"] == [] and s["api_sees_newest"] is True and s["up_to_date"] is True
-    # Whichever column the newest migrations add (not a fixed one: newer
-    # migrations keep moving older ones out of the window checked).
-    assert s["visible"], "none of the newest migrations adds a column to check"
-    # A column entry ("table.column"); a migration that adds a whole table
-    # is listed by table name alone.
-    key = next(k for k in s["visible"] if "." in k)
-    hidden_column = key.split(".", 1)[1]
+    key = "organizations.plan_tier"
+    assert s["visible"] == {key: True}
+    hidden_column = "plan_tier"
 
     with patch.object(ss, "_applied", return_value=set(files[:-1])), patch.object(ss, "_visible", return_value=True):
         s = ss.check(fresh=True)
     assert s["pending"] == [files[-1]] and s["up_to_date"] is False
 
-    with patch.object(ss, "_applied", return_value=set(files)), \
+    with patch.object(ss, "objects_in", return_value=_PROBED), \
+         patch.object(ss, "_applied", return_value=set(files)), \
          patch.object(ss, "_visible", side_effect=lambda t, c: c != hidden_column):
         s = ss.check(fresh=True)
     assert s["visible"][key] is False
     assert s["api_sees_newest"] is False and s["up_to_date"] is False
+
+
+def test_constraint_only_migrations_are_up_to_date_with_nothing_to_probe():
+    files = ss.migration_files()
+    with patch.object(ss, "objects_in", return_value=[]), \
+         patch.object(ss, "_applied", return_value=set(files)), \
+         patch.object(ss, "_visible", return_value=True):
+        s = ss.check(fresh=True)
+    assert s["visible"] == {} and s["api_sees_newest"] is None and s["up_to_date"] is True
 
 
 def test_without_a_database_connection_it_says_it_did_not_check():

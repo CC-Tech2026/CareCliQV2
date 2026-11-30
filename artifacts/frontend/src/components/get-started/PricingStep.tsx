@@ -39,9 +39,7 @@ function useOrgAbbrev() {
   return { value, setValue, status, normalized: value.trim().toUpperCase() };
 }
 
-// "micro" is an older plan some organisations are still on; new sign-ups
-// choose from TIERS below.
-export type PlanTier = "micro" | "small" | "medium" | "large" | "enterprise";
+export type PlanTier = "small" | "medium" | "large" | "enterprise";
 
 /** Where "Talk to us" goes: the contact form on the marketing site. */
 export const CONTACT_URL = "https://carecliq.com.au/contact#waitlist";

@@ -41,11 +41,6 @@ class AccessControlTests(unittest.TestCase):
         row = {"id": "p1", "organization_id": ORG_A, "assigned_worker_id": "other"}
         self.assertFalse(can_access_participant(row, user))
 
-    def test_allied_health_cannot_view_unassigned_participant(self):
-        user = {"sub": CLINICIAN_ID, "role": "allied_health", "organization_id": ORG_A}
-        row = {"id": "p1", "organization_id": ORG_A, "allied_health_id": "other"}
-        self.assertFalse(can_access_participant(row, user))
-
     def test_coordinator_cannot_view_other_organization_participant(self):
         user = {"sub": WORKER_ID, "role": "support_coordinator", "organization_id": ORG_A}
         row = {"id": "p1", "organization_id": ORG_B}

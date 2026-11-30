@@ -862,7 +862,7 @@ def _org_coordinator_user_ids(org_id: str) -> list[str]:
             .table("users")
             .select("id")
             .eq("organization_id", org_id)
-            .in_("role", ["support_coordinator", "managing_director", "admin"])
+            .in_("role", ["support_coordinator", "managing_director"])
             .execute()
         )
         return [str(row["id"]) for row in (result.data or []) if row.get("id")]

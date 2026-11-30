@@ -75,7 +75,6 @@ _AGREEMENT_PORTAL_FIELDS = (
 _ROLE_LABELS = {
     "support_worker": "Support worker",
     "support_coordinator": "Support coordinator",
-    "allied_health": "Allied health",
     "managing_director": "Managing director",
 }
 

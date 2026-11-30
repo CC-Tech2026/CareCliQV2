@@ -1,6 +1,6 @@
 """Auto-generated staff IDs: <ROLE prefix><3-digit seq><org abbreviation>,
 e.g. SW003HARV. Covers managing_director / support_coordinator /
-support_worker only — allied_health, super_admin, and participants are
+support_worker only — super_admin and participants are
 deliberately out of scope.
 
 Relies on 205_employee_id_scheme.sql: organizations.org_abbrev (MD-chosen,

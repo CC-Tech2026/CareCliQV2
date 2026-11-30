@@ -77,9 +77,6 @@ async def list_participants(
 
     Support worker:
         - assigned participants only
-
-    Allied health:
-        - allocated caseload only
     """
 
     return await participant_service.get_all_participants(current_user)

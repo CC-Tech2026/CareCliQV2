@@ -461,7 +461,7 @@ def main():
             sb.table("practitioner_allocations").upsert({
                 "patient_id": p["id"],
                 "user_id": resolve(p["allied_health_id"]),
-                "allocated_role": "allied_health",
+                "allocated_role": "supervisor",
                 "organization_id": ORG_ID,
                 "assigned_by": EXISTING_COORDINATOR_ID,
                 "is_active": True,

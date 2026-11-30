@@ -269,8 +269,7 @@ def _require_org(organization_id: str) -> dict:
 # the Stripe dashboard.
 
 class SubscriptionUpdate(BaseModel):
-    # Only the plans on sale (platform_billing.ON_SALE_TIERS); organisations
-    # already on Micro keep it until moved.
+    # Only the plans on sale (platform_billing.ON_SALE_TIERS) plus Enterprise.
     plan_tier: Literal["small", "medium", "large", "enterprise"] | None = None
     # ISO date or datetime; an empty string ends free access now.
     access_override_until: str | None = None

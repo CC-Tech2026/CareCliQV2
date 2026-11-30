@@ -7,7 +7,7 @@
 --     lisa@harborview-demo.com  /  Lisaharbor#2026
 --   Support Worker:
 --     james@harborview-demo.com  /  Jamesharbor#2026
---   Allied Health:
+--   Support Coordinator (practitioner):
 --     priya@harborview-demo.com  /  Priyaharbor#2026
 --
 -- IDs are deterministic so this script is fully idempotent.
@@ -207,7 +207,7 @@ WITH org2_profiles(id, email, full_name, role_name, account_type) AS (
     VALUES
         ('10000000-0000-4000-8000-000000000201'::uuid, 'lisa@harborview-demo.com',  'Lisa Nguyen',  'support_coordinator', 'small_provider'),
         ('10000000-0000-4000-8000-000000000202'::uuid, 'james@harborview-demo.com', 'James Obi',    'support_worker',      'independent_worker'),
-        ('10000000-0000-4000-8000-000000000203'::uuid, 'priya@harborview-demo.com', 'Priya Sharma', 'allied_health',       'allied_health')
+        ('10000000-0000-4000-8000-000000000203'::uuid, 'priya@harborview-demo.com', 'Priya Sharma', 'support_coordinator', 'small_provider')
 )
 INSERT INTO public.users (
     id,
@@ -253,7 +253,7 @@ WITH org2_members(user_id, role_name) AS (
     VALUES
         ('10000000-0000-4000-8000-000000000201'::uuid, 'support_coordinator'),
         ('10000000-0000-4000-8000-000000000202'::uuid, 'support_worker'),
-        ('10000000-0000-4000-8000-000000000203'::uuid, 'allied_health')
+        ('10000000-0000-4000-8000-000000000203'::uuid, 'support_coordinator')
 )
 INSERT INTO public.organization_members (
     user_id,
@@ -378,7 +378,7 @@ INSERT INTO public.practitioner_allocations (
     (
         '30000000-0000-4000-8000-000000000202'::uuid,
         '10000000-0000-4000-8000-000000000203'::uuid,
-        'allied_health',
+        'supervisor',
         '20000000-0000-4000-8000-000000000002'::uuid,
         '10000000-0000-4000-8000-000000000201'::uuid,
         true

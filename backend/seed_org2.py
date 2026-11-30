@@ -5,7 +5,7 @@ Creates:
   - Org 2: "Harbor View Supports"  (org_id: 20000000-0000-4000-8000-000000000002)
   - lisa@harborview-demo.com   / Lisaharbor#2026   (support_coordinator)
   - james@harborview-demo.com  / Jamesharbor#2026  (support_worker)
-  - priya@harborview-demo.com  / Priyaharbor#2026  (allied_health)
+  - priya@harborview-demo.com  / Priyaharbor#2026  (support_coordinator)
   - 2 patients, 2 sessions
 
 Run from the project root (inside or outside Docker):
@@ -48,8 +48,8 @@ USERS = [
         "email":        "priya@harborview-demo.com",
         "password":     "Priyaharbor#2026",
         "full_name":    "Priya Sharma",
-        "role":         "allied_health",
-        "account_type": "allied_health",
+        "role":         "support_coordinator",
+        "account_type": "small_provider",
     },
 ]
 
@@ -242,7 +242,7 @@ def main():
     # ── 5b. practitioner_allocations ─────────────────────────────────────────
     allocs = [
         {"patient_id": PATIENTS[0]["id"], "user_id": WORKER_ID, "allocated_role": "support_worker"},
-        {"patient_id": PATIENTS[1]["id"], "user_id": ALLIED_ID, "allocated_role": "allied_health"},
+        {"patient_id": PATIENTS[1]["id"], "user_id": ALLIED_ID, "allocated_role": "supervisor"},
     ]
     for a in allocs:
         sb.table("practitioner_allocations").upsert({
@@ -295,7 +295,7 @@ def main():
 
   Coordinator:   {USERS[0]['email']}  /  {USERS[0]['password']}
   Worker:        {USERS[1]['email']}  /  {USERS[1]['password']}
-  Allied Health: {USERS[2]['email']}  /  {USERS[2]['password']}
+  Practitioner (coordinator): {USERS[2]['email']}  /  {USERS[2]['password']}
 
   Patients: Liam Torres, Amelia Park
   Sessions: 2 completed
