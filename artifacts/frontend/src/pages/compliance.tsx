@@ -41,7 +41,7 @@ import {
   ListChecks, FileX, Search, BarChart3, Flag,
   FileCheck2, Info, ArrowRight, Eye, FilePlus, FileText, List,
   ArrowDownCircle, CircleCheck, LayoutDashboard, Loader2, Inbox,
-  MoreVertical, RefreshCw, Printer, Share2, ExternalLink, Clock, Sparkles, Pill,
+  MoreVertical, RefreshCw, Printer, Share2, ExternalLink, Clock, Sparkles, Pill, ChevronDown,
 } from "lucide-react";
 
 // ── Design tokens ─────────────────────────────────────────────────────────────
@@ -342,21 +342,9 @@ export default function Compliance() {
           </h1>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-        {(overallScore != null || urgentCount > 0) && (
+        {overallScore != null && (
           <div className="hidden sm:flex items-center gap-4 shrink-0 pr-1">
-            {urgentCount > 0 && (
-              <div className="flex items-center gap-1.5">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full" style={{ background: "var(--cc-status-danger-bg)" }}>
-                  <ShieldAlert size={13} style={{ color: CRITICAL }} />
-                </span>
-                <span className="text-[12px] font-bold" style={{ color: CRITICAL }}>
-                  {translateParams(
-                    urgentCount !== 1 ? "compliance.centre.overview.urgentActionPlural" : "compliance.centre.overview.urgentAction",
-                    { count: String(urgentCount) },
-                  )}
-                </span>
-              </div>
-            )}
+            {/* Urgent actions are listed in full just below, not repeated here. */}
             {overallScore != null && (
               <ScoreMeter
                 className="w-44"
@@ -460,6 +448,8 @@ function AcknowledgementContentCard() {
   });
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
+  // Long standing text: folded to one row until someone wants to read it.
+  const [open, setOpen] = useState(false);
 
   const saveMut = useMutation({
     mutationFn: (body: string) => updateOrgAcknowledgementContent(body),
@@ -474,18 +464,19 @@ function AcknowledgementContentCard() {
   if (isLoading) return null;
 
   return (
-    <Card className="rounded-2xl border border-[var(--cc-border)] p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-[13px] font-bold" style={{ color: TEXT }}>Clock-in acknowledgement</p>
-          <p className="text-[11px] mt-0.5" style={{ color: MUTED }}>
-            Standing text every worker reads and confirms at every clock-in, alongside any participant-specific safety notes. Review and adjust before relying on this as a compliance record.
-          </p>
-        </div>
+    <Card className="rounded-2xl border border-[var(--cc-border)] px-5 py-3">
+      <div className="flex items-center justify-between gap-3">
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open || editing} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+          <ChevronDown size={15} className={`shrink-0 transition-transform ${open || editing ? "rotate-180" : ""}`} style={{ color: MUTED }} />
+          <span className="text-[13px] font-bold" style={{ color: TEXT }}>Clock-in acknowledgement</span>
+          <span className="hidden truncate text-[11px] md:inline" style={{ color: MUTED }}>
+            · what every worker confirms at clock-in. Review it before relying on it as a compliance record.
+          </span>
+        </button>
         {!editing && (
           <button
             type="button"
-            onClick={() => { setDraft(data?.body ?? ""); setEditing(true); }}
+            onClick={() => { setDraft(data?.body ?? ""); setEditing(true); setOpen(true); }}
             className="shrink-0 text-[11px] font-bold px-3 py-1.5 rounded-full"
             style={{ background: "var(--cc-surface)", color: PLUM, border: `1px solid ${BORDER}` }}
           >
@@ -511,9 +502,9 @@ function AcknowledgementContentCard() {
             </button>
           </div>
         </div>
-      ) : (
+      ) : open ? (
         <p className="mt-3 text-xs whitespace-pre-wrap" style={{ color: TEXT }}>{data?.body}</p>
-      )}
+      ) : null}
     </Card>
   );
 }

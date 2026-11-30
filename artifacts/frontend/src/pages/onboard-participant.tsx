@@ -684,18 +684,20 @@ export function ActiveParticipantsPage({
   const pillStyle = (selected: boolean) =>
     selected ? { background: TEXT, color: "var(--cc-bg)" } : { color: TEXT, boxShadow: `inset 0 0 0 1px ${BORDER}` };
   const pillClass =
-    "inline-flex min-h-10 md:min-h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-medium transition hover:bg-cc-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cc-plum";
+    "inline-flex min-h-10 md:min-h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition hover:bg-cc-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cc-plum";
 
   return (
     <div className="space-y-4 pb-10">
-      <header className="flex items-end justify-between gap-3">
-        <div className="min-w-0">
+      <header className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <button
             onClick={onBack}
-            className="-ml-2 inline-flex min-h-9 items-center gap-1.5 rounded-full px-2 text-sm font-medium transition-colors hover:bg-cc-soft"
+            aria-label="Back to participant onboarding"
+            title="Back to participant onboarding"
+            className="-ml-1.5 inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-cc-soft"
             style={{ color: MUTED }}
           >
-            <ArrowLeft size={15} /> Participant onboarding
+            <ArrowLeft size={16} />
           </button>
           <h1
             className="flex items-center gap-2 text-xl font-semibold tracking-tight"
@@ -704,6 +706,13 @@ export function ActiveParticipantsPage({
             Participants
             <SectionInfo text="Everyone onboarded with your organisation, active and inactive. Open anyone to see their plan, care information and the support they've received." />
           </h1>
+          <p role="status" className={`text-sm ${loadFailed ? "hidden" : ""}`} style={{ color: MUTED }}>
+            {statusFilter === "exited"
+              ? `${rows.length} ${rows.length === 1 ? "person" : "people"} whose services have ended`
+              : rows.length === total
+              ? `${total} ${total === 1 ? "person" : "people"} supported`
+              : `Showing ${rows.length} of ${total}`}
+          </p>
         </div>
 
         <button
@@ -715,8 +724,8 @@ export function ActiveParticipantsPage({
         </button>
       </header>
 
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <div className="relative min-w-0 flex-1 lg:max-w-md">
+      <div className="flex flex-col gap-2 xl:flex-row xl:items-center">
+        <div className="relative w-full min-w-0 xl:w-72 xl:shrink-0">
           <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2" style={{ color: MUTED }} />
           <Input
             value={search}
@@ -731,7 +740,7 @@ export function ActiveParticipantsPage({
             </button>
           )}
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center lg:ml-auto">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center xl:order-last">
           {workerOptions.length > 0 && (
             <Select value={workerFilter} onValueChange={setWorkerFilter}>
               <SelectTrigger aria-label="Support worker" className="h-11 md:h-9 w-full rounded-full border-cc-border bg-cc-surface px-4 text-sm shadow-none sm:w-[200px]" style={{ color: TEXT }}>
@@ -775,38 +784,31 @@ export function ActiveParticipantsPage({
             </button>
           </div>
         </div>
-      </div>
-
-      <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0" role="group" aria-label="Filter participants">
-        {([["all", "Everyone", total], ["active", "Active", activeTotal], ["inactive", "Inactive", inactiveTotal], ["exited", "Services ended", exitedTotal]] as const)
-          .filter(([value, , count]) => value !== "exited" || count > 0)
-          .map(([value, label, count]) => (
-          <button key={value} type="button" aria-pressed={statusFilter === value} onClick={() => setStatusFilter(value)} className={pillClass} style={pillStyle(statusFilter === value)}>
-            {label}
-            <span className="tabular-nums" style={{ opacity: 0.7 }}>{count}</span>
-          </button>
-        ))}
-        {!detailsLoading && ([["planDue", "Plan review due", focusCounts.planDue], ["noWorker", "No support worker", focusCounts.noWorker], ["budget", "Budget ahead of plan", focusCounts.budget]] as const)
-          .filter(([, , count]) => count > 0)
-          .map(([value, label, count]) => (
-            <button key={value} type="button" aria-pressed={focus === value} onClick={() => setFocus(focus === value ? null : value)} className={pillClass} style={pillStyle(focus === value)}>
+        <div className="-mx-1 flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-1 py-0.5 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Filter participants">
+          {([["all", "Everyone", total], ["active", "Active", activeTotal], ["inactive", "Inactive", inactiveTotal], ["exited", "Services ended", exitedTotal]] as const)
+            .filter(([value, , count]) => value !== "exited" || count > 0)
+            .map(([value, label, count]) => (
+            <button key={value} type="button" aria-pressed={statusFilter === value} onClick={() => setStatusFilter(value)} className={pillClass} style={pillStyle(statusFilter === value)}>
               {label}
               <span className="tabular-nums" style={{ opacity: 0.7 }}>{count}</span>
             </button>
           ))}
-        {filtersActive && (
-          <button type="button" onClick={resetFilters} className="min-h-10 px-3 text-sm font-medium underline-offset-4 hover:underline" style={{ color: PLUM }}>
-            Clear
-          </button>
-        )}
-        <p role="status" className={`sr-only text-sm sm:not-sr-only sm:ml-auto ${loadFailed ? "hidden" : ""}`} style={{ color: MUTED }}>
-          {statusFilter === "exited"
-            ? `${rows.length} ${rows.length === 1 ? "person" : "people"} whose services have ended`
-            : rows.length === total
-            ? `${total} ${total === 1 ? "person" : "people"} supported`
-            : `Showing ${rows.length} of ${total}`}
-        </p>
+          {!detailsLoading && ([["planDue", "Plan review due", focusCounts.planDue], ["noWorker", "No support worker", focusCounts.noWorker], ["budget", "Budget ahead of plan", focusCounts.budget]] as const)
+            .filter(([, , count]) => count > 0)
+            .map(([value, label, count]) => (
+              <button key={value} type="button" aria-pressed={focus === value} onClick={() => setFocus(focus === value ? null : value)} className={pillClass} style={pillStyle(focus === value)}>
+                {label}
+                <span className="tabular-nums" style={{ opacity: 0.7 }}>{count}</span>
+              </button>
+            ))}
+          {filtersActive && (
+            <button type="button" onClick={resetFilters} className="min-h-10 px-3 text-sm font-medium underline-offset-4 hover:underline" style={{ color: PLUM }}>
+              Clear
+            </button>
+          )}
+        </div>
       </div>
+
 
       {loadFailed ? (
         <div role="alert" className="rounded-3xl bg-cc-surface px-6 py-14 text-center">

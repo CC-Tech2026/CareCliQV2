@@ -1753,7 +1753,7 @@ export default function StaffOnboardingBoard() {
             { value: data.kpis.auto_deactivated_month, label: "auto-deactivated this month", onClick: () => { setActiveKpi("deactivated"); setStageFilter("all"); setNotProceedingOpen(true); }, active: activeKpi === "deactivated" },
           ]}
         /> : undefined}
-          description="Candidates from interview through to their first shift, with credentials and training tracked on the way."
+          description="Candidates from interview through to their first shift, with credentials and training tracked on the way. Reminders go out automatically at 3 days if credentials or training are incomplete, and accounts are deactivated after 14 days of inactivity."
           actions={
             <>
               {pipelineQuery.dataUpdatedAt > 0 && (
@@ -1835,16 +1835,6 @@ export default function StaffOnboardingBoard() {
               </div>
             </div>
 
-            <div className="flex items-start gap-3 rounded-2xl border border-cc-border bg-cc-surface px-5 py-3.5">
-              <Settings2 size={16} style={{ color: MUTED }} className="mt-0.5 shrink-0" />
-              <div className="min-w-0 flex-1">
-                <button onClick={() => setRulesOpen((v) => !v)} className="flex w-full items-center gap-2 text-left">
-                  <p className="text-sm" style={{ color: TEXT }}><span className="font-semibold">System rules</span> <span className="hidden sm:inline" style={{ color: MUTED }}>· reminders and inactivity controls</span></p>
-                  {rulesOpen ? <ChevronUp size={15} className="ml-auto shrink-0" style={{ color: MUTED }} /> : <ChevronDown size={15} className="ml-auto shrink-0" style={{ color: MUTED }} />}
-                </button>
-                {rulesOpen && <p className="mt-2 border-t pt-2 text-sm leading-6" style={{ color: MUTED, borderColor: BORDER }}>Reminders sent automatically at 3 days if credentials or training are incomplete · accounts auto-deactivated after 14 days of inactivity.</p>}
-              </div>
-            </div>
 
             {view === "kanban" ? (
               <DndContext
