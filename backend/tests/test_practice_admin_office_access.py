@@ -391,3 +391,106 @@ def test_saving_clears_the_cached_switch():
             patch.object(pas, "forget") as forget:
         pas.save_settings(ORG_A, enabled=False)
     forget.assert_called_once_with(ORG_A)
+
+
+# ── Allocations stay inside the organisation (every role) ────────────────
+
+
+class _FakeTable:
+    def __init__(self, rows):
+        self._rows, self._filters, self.updated = rows, [], None
+
+    def select(self, *_a, **_k):
+        return self
+
+    def eq(self, key, value):
+        self._filters.append((key, value))
+        return self
+
+    def limit(self, *_a):
+        return self
+
+    def update(self, values):
+        self.updated = values
+        return self
+
+    def upsert(self, values, **_k):
+        self.updated = values
+        return self
+
+    def insert(self, values):
+        self.updated = values
+        return self
+
+    def delete(self):
+        self.updated = "deleted"
+        return self
+
+    def execute(self):
+        data = [r for r in self._rows if all(str(r.get(k)) == str(v) for k, v in self._filters)]
+        self._filters = []
+        return MagicMock(data=data)
+
+
+def _fake_db(**tables):
+    made = {name: _FakeTable(rows) for name, rows in tables.items()}
+    client = MagicMock()
+    client.table.side_effect = lambda name: made.setdefault(name, _FakeTable([]))
+    return client, made
+
+
+OTHER_ORG = "00000000-0000-4000-8000-00000000000b"
+DB = dict(
+    participants=[{"id": "p-a", "organization_id": ORG_A}, {"id": "p-b", "organization_id": OTHER_ORG}],
+    users=[{"id": "w-a", "organization_id": ORG_A}, {"id": "w-b", "organization_id": OTHER_ORG}],
+    organization_members=[],
+    practitioner_allocations=[
+        {"id": "al-a", "organization_id": ORG_A, "patient_id": "p-a"},
+        {"id": "al-b", "organization_id": OTHER_ORG, "patient_id": "p-b"},
+        {"id": "al-legacy", "organization_id": None, "patient_id": "p-a"},
+        {"id": "al-legacy-b", "organization_id": None, "patient_id": "p-b"},
+    ],
+)
+
+
+@pytest.mark.parametrize("participant,worker", [("p-b", "w-a"), ("p-a", "w-b")])
+def test_coordinator_cannot_allocate_across_organisations(participant, worker):
+    from backend.app.api import assignments as api
+
+    client, made = _fake_db(**DB)
+    body = api.AssignmentCreate(participant_id=participant, worker_user_id=worker)
+    with patch.object(api, "get_supabase_admin", return_value=client), \
+            patch.object(api._ms, "practitioner_allocations_table_missing", False):
+        with pytest.raises(HTTPException) as exc:
+            _run(api.create_assignment(body, COORD))
+    assert exc.value.status_code == 404
+    assert made["practitioner_allocations"].updated is None
+
+
+@pytest.mark.parametrize("assignment_id,allowed", [
+    ("al-a", True), ("al-legacy", True), ("al-b", False), ("al-legacy-b", False), ("missing", False),
+])
+def test_removing_an_allocation_checks_the_organisation(assignment_id, allowed):
+    from backend.app.api import assignments as api
+
+    client, made = _fake_db(**DB)
+    with patch.object(api, "get_supabase_admin", return_value=client):
+        if allowed:
+            _run(api.delete_assignment(assignment_id, MD))
+            assert made["practitioner_allocations"].updated == {"is_active": False}
+        else:
+            with pytest.raises(HTTPException):
+                _run(api.delete_assignment(assignment_id, MD))
+            assert made["practitioner_allocations"].updated is None
+
+
+def test_assign_client_route_checks_the_organisation():
+    from backend.app.api import coordinator as api
+
+    client, made = _fake_db(**DB)
+    with patch.object(api, "get_supabase_admin", return_value=client):
+        with pytest.raises(HTTPException):
+            _run(api.assign_worker_to_client("w-a", api.AssignClientBody(patient_id="p-b"), COORD))
+        with pytest.raises(HTTPException):
+            _run(api.unassign_worker_from_client("w-a", "p-b", COORD))
+    assert made["practitioner_allocations"].updated is None

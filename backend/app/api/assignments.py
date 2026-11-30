@@ -14,7 +14,7 @@ Endpoints:
 from fastapi import APIRouter, Depends, HTTPException, Query
 from typing import Optional
 from pydantic import BaseModel
-from ..core.access import can_schedule, practice_admin_active
+from ..core.access import can_schedule
 from ..core.security import get_current_user, get_optional_user
 from ..services.supabase_client import get_supabase_admin
 from ..services import migration_state as _ms
@@ -46,20 +46,48 @@ def _require_coordinator(user: dict) -> None:
         )
 
 
-def _require_same_org(supabase, org_id: Optional[str], participant_id: str, worker_id: str) -> None:
-    """Both the participant and the worker belong to the caller's organisation."""
-    if not org_id:
-        raise HTTPException(status_code=403, detail="Organization membership required.")
-    participant = (
+def _participant_in_org(supabase, org_id: str, participant_id: Optional[str]) -> bool:
+    if not participant_id:
+        return False
+    return bool(
         supabase.table("participants").select("id").eq("id", participant_id)
         .eq("organization_id", org_id).limit(1).execute().data
     )
+
+
+def _require_same_org(supabase, org_id: Optional[str], participant_id: str, worker_id: str) -> None:
+    """Both the participant and the worker belong to the caller's organisation.
+    Without this an id from another organisation could be allocated, and the
+    upsert below would take over that organisation's allocation row."""
+    if not org_id:
+        raise HTTPException(status_code=403, detail="Organization membership required.")
     worker = (
         supabase.table("users").select("id").eq("id", worker_id)
         .eq("organization_id", org_id).limit(1).execute().data
+    ) or (
+        supabase.table("organization_members").select("user_id").eq("user_id", worker_id)
+        .eq("organization_id", org_id).eq("is_active", True).limit(1).execute().data
     )
-    if not participant or not worker:
+    if not _participant_in_org(supabase, org_id, participant_id) or not worker:
         raise HTTPException(status_code=404, detail="Participant or worker not found.")
+
+
+def _require_allocation_in_org(supabase, org_id: Optional[str], assignment_id: str) -> None:
+    """The allocation belongs to the caller's organisation: by its own
+    organization_id, or for older rows saved without one, by its participant."""
+    if not org_id:
+        raise HTTPException(status_code=403, detail="Organization membership required.")
+    rows = (
+        supabase.table(TABLE).select("id, organization_id, patient_id")
+        .eq("id", assignment_id).limit(1).execute().data
+    ) or []
+    row = rows[0] if rows else None
+    if row and row.get("organization_id"):
+        ok = str(row["organization_id"]) == str(org_id)
+    else:
+        ok = bool(row) and _participant_in_org(supabase, org_id, row.get("patient_id"))
+    if not ok:
+        raise HTTPException(status_code=404, detail="Assignment not found.")
 
 
 def _worker_membership_profiles(org_id: Optional[str]) -> list[dict]:
@@ -248,8 +276,7 @@ async def create_assignment(body: AssignmentCreate, user: dict = Depends(get_cur
     role_type = body.role_type if body.role_type in _VALID_ROLE_TYPES else "support_worker"
     supabase  = get_supabase_admin()
     org_id    = user.get("organization_id")
-    if practice_admin_active(user):
-        _require_same_org(supabase, org_id, body.participant_id, body.worker_user_id)
+    _require_same_org(supabase, org_id, body.participant_id, body.worker_user_id)
 
     payload: dict = {
         "patient_id":     body.participant_id,
@@ -309,10 +336,8 @@ async def delete_assignment(assignment_id: str, user: dict = Depends(get_current
     """Deactivate an assignment. Coordinator-only."""
     _require_coordinator(user)
     supabase = get_supabase_admin()
+    _require_allocation_in_org(supabase, user.get("organization_id"), assignment_id)
     try:
-        query = supabase.table(TABLE).update({"is_active": False}).eq("id", assignment_id)
-        if practice_admin_active(user):
-            query = query.eq("organization_id", user.get("organization_id"))
-        query.execute()
+        supabase.table(TABLE).update({"is_active": False}).eq("id", assignment_id).execute()
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))

@@ -1360,6 +1360,8 @@ async def assign_worker_to_client(
 ):
     org_id = _require_coordinator(current_user)
     supabase = get_supabase_admin()
+    from .assignments import _require_same_org
+    _require_same_org(supabase, org_id, body.patient_id, worker_id)
     try:
         existing = supabase.table("practitioner_allocations").select("id").eq("user_id", worker_id).eq("patient_id", body.patient_id).execute()
         if not (existing.data or []):
@@ -1381,8 +1383,11 @@ async def unassign_worker_from_client(
     patient_id: str,
     current_user: dict = Depends(get_current_user),
 ):
-    _require_coordinator(current_user)
+    org_id = _require_coordinator(current_user)
     supabase = get_supabase_admin()
+    from .assignments import _participant_in_org
+    if not _participant_in_org(supabase, org_id, patient_id):
+        raise HTTPException(status_code=404, detail="Participant not found.")
     try:
         supabase.table("practitioner_allocations").delete().eq("user_id", worker_id).eq("patient_id", patient_id).execute()
     except Exception as e:
