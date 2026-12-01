@@ -288,7 +288,9 @@ export function OrgMembersPanel({ open, onOpenChange }: { open: boolean; onOpenC
                     </button>
                   )}
 
-                  {offeredFor(m.role).length > 0 && (
+                  {/* An API from before several roles sends no extra_roles at all:
+                      offer nothing it can't save. */}
+                  {Array.isArray(m.extra_roles) && offeredFor(m.role).length > 0 && (
                     <fieldset className="basis-full" disabled={busy}>
                       <legend className="sr-only">Other roles for {m.full_name || m.email}</legend>
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px]" style={{ color: TEXT }}>
