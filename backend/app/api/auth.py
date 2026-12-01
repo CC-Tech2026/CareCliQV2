@@ -908,9 +908,6 @@ async def login(body: LoginRequest, request: Request, background_tasks: Backgrou
     # This also seeds the membership row on first login after onboarding.
     if organization_id:
         role = await _resolve_org_member_role(str(auth_user.id), organization_id, role)
-        # Someone with several roles opens in the one they used last.
-        member_row = await asyncio.to_thread(member_roles.membership, str(auth_user.id), str(organization_id))
-        role = await asyncio.to_thread(member_roles.sign_in_role, member_row, role, organization_id)
 
     _check_login_door(body.portal, role)
 
@@ -1337,7 +1334,6 @@ async def switch_role(body: SwitchRoleRequest, current_user: dict = Depends(get_
         else None
     )
     token = create_access_token(claims, expires_delta=remaining)
-    await asyncio.to_thread(member_roles.remember_role, row["id"], body.role)
     try:
         from ..services import audit_service
 

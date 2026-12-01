@@ -39,8 +39,16 @@ const ROLE_LABELS: Record<string, string> = {
 // The roles an office can move someone between. A managing director's role
 // isn't changed from here.
 const CHANGEABLE_ROLES = ["support_worker", "support_coordinator"] as const;
-// Roles someone can hold on top of their main role (never director).
-const EXTRA_ROLES = ["support_coordinator", "practice_admin", "support_worker"] as const;
+// Roles someone can hold on top of their main role. The office roles nest
+// (a director can do everything a coordinator can, a coordinator everything
+// a practice coordinator can), so the only useful pairing is support work
+// plus one office role. Same rule as backend/app/services/member_roles.py.
+const OFFICE_ROLES = ["managing_director", "support_coordinator", "practice_admin"];
+function extraRolesFor(mainRole: string): string[] {
+  if (mainRole === "support_worker") return ["support_coordinator", "practice_admin"];
+  if (OFFICE_ROLES.includes(mainRole)) return ["support_worker"];
+  return [];
+}
 
 /** Everyone with access to the organisation (office staff as well as support
  * workers): their role, their office, and removing them. This used to live
@@ -51,7 +59,8 @@ export function OrgMembersPanel({ open, onOpenChange }: { open: boolean; onOpenC
   const practice = useOrgQuery(["practice-admin-setting"], { queryFn: getPracticeAdminSettings, retry: false, enabled: open });
   const labels = (practice.data?.labels ?? {}) as Record<string, string | undefined>;
   const nameOf = (role: string) => labels[role] || ROLE_LABELS[role] || DEFAULT_EXTRA_NAMES[role] || role;
-  const offered = EXTRA_ROLES.filter((r) => r !== "practice_admin" || practice.data?.enabled);
+  const offeredFor = (mainRole: string) =>
+    extraRolesFor(mainRole).filter((r) => r !== "practice_admin" || practice.data?.enabled);
   const { toast } = useToast();
   const { requireReAuth, modal: reauthModal } = useReAuth();
   const { branches, byId: branchById, multiBranch } = useBranches();
@@ -88,7 +97,12 @@ export function OrgMembersPanel({ open, onOpenChange }: { open: boolean; onOpenC
 
   async function changeExtraRoles(member: OrgMember, role: string, on: boolean) {
     const current = member.extra_roles ?? [];
-    const next = on ? [...current, role] : current.filter((r) => r !== role);
+    // A support worker takes one office role: ticking another replaces it.
+    const next = on
+      ? member.role === "support_worker"
+        ? [role]
+        : [...current, role]
+      : current.filter((r) => r !== role);
     setBusyId(member.id);
     try {
       const done = await requireReAuth(async () => {
@@ -274,13 +288,12 @@ export function OrgMembersPanel({ open, onOpenChange }: { open: boolean; onOpenC
                     </button>
                   )}
 
-                  {m.role !== "participant" && (
+                  {offeredFor(m.role).length > 0 && (
                     <fieldset className="basis-full" disabled={busy}>
                       <legend className="sr-only">Other roles for {m.full_name || m.email}</legend>
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px]" style={{ color: TEXT }}>
                         <span style={{ color: MUTED }}>Also works as</span>
-                        {offered
-                          .filter((r) => r !== m.role)
+                        {offeredFor(m.role)
                           .map((r) => {
                             const id = `extra-${m.id}-${r}`;
                             const checked = (m.extra_roles ?? []).includes(r);

@@ -2,8 +2,15 @@
 
 organization_members.role is the main role. extra_roles holds the others.
 The person works as one role at a time: the role in their sign-in token.
-Switching (POST /api/auth/switch-role) issues a new token for another role
-they hold, so every existing per-role check reads one role, as before.
+Sign-in always opens the main role. Switching (POST /api/auth/switch-role)
+issues a new token for another role they hold, so every existing per-role
+check reads one role, as before.
+
+Only pairs that add something are allowed. The office roles nest: a
+director can do everything a coordinator can, and a coordinator everything
+a practice coordinator can, so holding two of them would only offer a
+smaller view. Support work (shifts) is a different job. So the one useful
+pairing is support worker plus one office role, either way round.
 """
 from __future__ import annotations
 
@@ -17,8 +24,18 @@ logger = logging.getLogger(__name__)
 # Roles that can be added on top of a main role. Never the director (an
 # organisation has exactly one, set at sign-up), a participant or CareCliQ staff.
 EXTRA_ROLE_CHOICES = ("support_worker", "support_coordinator", "practice_admin")
-# Main roles that can hold extra roles.
-CAN_HOLD_EXTRA = ("support_worker", "support_coordinator", "practice_admin", "managing_director")
+# Office roles, each covering everything the ones after it can do.
+OFFICE_ROLES = ("managing_director", "support_coordinator", "practice_admin")
+
+
+def extra_roles_allowed_for(main_role: str) -> tuple[str, ...]:
+    """What can be added on top of this main role: support work for an
+    office role, one office role (not director) for a support worker."""
+    if main_role == "support_worker":
+        return ("support_coordinator", "practice_admin")
+    if main_role in OFFICE_ROLES:
+        return ("support_worker",)
+    return ()
 
 
 def _clean(roles: Optional[Iterable]) -> list[str]:
@@ -29,14 +46,22 @@ def _clean(roles: Optional[Iterable]) -> list[str]:
     return out
 
 
+def _usable(main_role, extras) -> list[str]:
+    """Extra roles that still make sense with this main role. Anything left
+    over from a changed main role is ignored, never offered."""
+    allowed = extra_roles_allowed_for(main_role or "")
+    picked = [r for r in _clean(extras) if r in allowed]
+    return picked[:1] if main_role == "support_worker" else picked
+
+
 def membership(user_id: str, org_id: str) -> Optional[dict]:
-    """The active membership row: role, extra_roles, last_role. None if there
+    """The active membership row: role and extra_roles. None if there
     is none. Tolerates a database without migration 280 (no extra roles)."""
     db = get_supabase_admin()
     try:
         res = (
             db.table("organization_members")
-            .select("id, role, extra_roles, last_role")
+            .select("id, role, extra_roles")
             .eq("user_id", user_id)
             .eq("organization_id", org_id)
             .eq("is_active", "true")
@@ -62,7 +87,7 @@ def membership(user_id: str, org_id: str) -> Optional[dict]:
     if not rows:
         return None
     row = dict(rows[0])
-    row["extra_roles"] = _clean(row.get("extra_roles")) if row.get("role") in CAN_HOLD_EXTRA else []
+    row["extra_roles"] = _usable(row.get("role"), row.get("extra_roles"))
     return row
 
 
@@ -75,7 +100,7 @@ def member_by_id(member_id: str, org_id: Optional[str]) -> Optional[dict]:
     try:
         res = (
             db.table("organization_members")
-            .select("id, user_id, role, extra_roles, last_role")
+            .select("id, user_id, role, extra_roles")
             .eq("id", member_id)
             .eq("organization_id", org_id)
             .limit(1)
@@ -98,7 +123,7 @@ def member_by_id(member_id: str, org_id: Optional[str]) -> Optional[dict]:
     if not rows:
         return None
     row = dict(rows[0])
-    row["extra_roles"] = _clean(row.get("extra_roles"))
+    row["extra_roles"] = _usable(row.get("role"), row.get("extra_roles"))
     return row
 
 
@@ -127,33 +152,27 @@ def can_work_as(role: str, org_id: Optional[str]) -> bool:
     return True
 
 
-def sign_in_role(row: Optional[dict], main_role: str, org_id: Optional[str]) -> str:
-    """The role to open the app in: the one used last, if they still hold it
-    and can work as it; otherwise the main role."""
-    last = (row or {}).get("last_role")
-    if last and last in held_roles(row) and can_work_as(last, org_id):
-        return last
-    return main_role
-
-
-def remember_role(member_id: str, role: str) -> None:
-    try:
-        get_supabase_admin().table("organization_members").update({"last_role": role}).eq("id", member_id).execute()
-    except Exception as exc:
-        logger.debug("remember_role failed: %s", exc)
-
-
 def validate_extra_roles(main_role: str, requested: Iterable, allowed: Iterable[str]) -> list[str]:
     """Cleaned list, or ValueError with a message for the person."""
-    if main_role not in CAN_HOLD_EXTRA:
+    fits = extra_roles_allowed_for(main_role)
+    if not fits:
         raise ValueError("This person can't hold other roles.")
     allowed_set = set(allowed)
     out: list[str] = []
     for r in requested or []:
         if not isinstance(r, str) or r not in EXTRA_ROLE_CHOICES:
             raise ValueError(f"{r} can't be added as an extra role.")
+        if r == main_role or r in out:
+            continue
+        if r not in fits:
+            if main_role in OFFICE_ROLES and r in OFFICE_ROLES:
+                if OFFICE_ROLES.index(main_role) < OFFICE_ROLES.index(r):
+                    raise ValueError("Their main role can already do everything that role can.")
+                raise ValueError("That role can do everything their main role can. Change their main role instead.")
+            raise ValueError(f"{r} can't be added to this person's role.")
         if r not in allowed_set:
             raise ValueError(f"Your organisation can't give the {r} role yet.")
-        if r != main_role and r not in out:
-            out.append(r)
+        out.append(r)
+    if main_role == "support_worker" and len(out) > 1:
+        raise ValueError("Pick one office role. A support coordinator already covers the practice coordinator's work.")
     return out

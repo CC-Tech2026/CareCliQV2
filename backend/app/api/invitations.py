@@ -996,8 +996,6 @@ async def update_member_extra_roles(
 
     removed = set(member.get("extra_roles") or []) - set(extras)
     update: dict = {"extra_roles": extras}
-    if member.get("last_role") in removed:
-        update["last_role"] = None
     get_supabase_admin().table("organization_members").update(update).eq("id", member_id).eq("organization_id", org_id).execute()
 
     # Someone signed in as a role they no longer hold must sign in again.
