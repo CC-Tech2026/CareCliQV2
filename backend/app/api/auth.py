@@ -22,6 +22,7 @@ from ..services.branch_service import member_branch_id
 from ..services.employee_id_service import generate_employee_id
 from ..services import email_service
 from ..services import device_security_service as dss
+from ..services import member_roles
 from ..services.password_policy import auth_password_error, validate_password_policy
 
 logger = logging.getLogger(__name__)
@@ -756,6 +757,7 @@ async def _finalize_login_response(
         "token_type": "bearer",
         "user": {
             **_practice_admin_fields(role, organization_id),
+            **(await asyncio.to_thread(_roles_fields, str(auth_user.id), organization_id, role)),
             "id": str(auth_user.id),
             "email": str(auth_user.email),
             "full_name": full_name,
@@ -906,6 +908,9 @@ async def login(body: LoginRequest, request: Request, background_tasks: Backgrou
     # This also seeds the membership row on first login after onboarding.
     if organization_id:
         role = await _resolve_org_member_role(str(auth_user.id), organization_id, role)
+        # Someone with several roles opens in the one they used last.
+        member_row = await asyncio.to_thread(member_roles.membership, str(auth_user.id), str(organization_id))
+        role = await asyncio.to_thread(member_roles.sign_in_role, member_row, role, organization_id)
 
     _check_login_door(body.portal, role)
 
@@ -1284,6 +1289,73 @@ def _practice_admin_fields(role: Optional[str], org_id: Optional[str]) -> dict:
     }
 
 
+def _roles_fields(user_id: Optional[str], org_id: Optional[str], role: Optional[str]) -> dict:
+    """Every role this person holds in their organisation (main role first),
+    so the app can offer "Working as". One role means no switcher."""
+    roles = member_roles.roles_for(user_id, org_id, role)
+    if role and role not in roles:
+        roles = [role, *roles]
+    out: dict = {"roles": roles, "primary_role": roles[0] if roles else role}
+    if len(roles) > 1 and org_id:
+        # What this practice calls each role, for the switcher.
+        from ..services import practice_admin_settings
+
+        labels = practice_admin_settings.get_settings(str(org_id)).get("labels") or {}
+        out["role_names"] = {r: labels.get(r) for r in roles if labels.get(r)}
+    return out
+
+
+class SwitchRoleRequest(BaseModel):
+    role: str
+
+
+@router.post("/switch-role")
+async def switch_role(body: SwitchRoleRequest, current_user: dict = Depends(get_current_user)):
+    """Work as another role this person holds. Issues a token for that role
+    on the same sign-in (same session id and expiry), so signing out or
+    ending the session still covers it."""
+    user_id = current_user.get("sub")
+    org_id = current_user.get("organization_id")
+    if not user_id or not org_id:
+        raise HTTPException(status_code=400, detail="This account has only one role.")
+    row = await asyncio.to_thread(member_roles.membership, str(user_id), str(org_id))
+    if body.role not in member_roles.held_roles(row):
+        raise HTTPException(status_code=403, detail="You don't have that role in this organisation.")
+    if not await asyncio.to_thread(member_roles.can_work_as, body.role, org_id):
+        raise HTTPException(status_code=409, detail="Your organisation hasn't switched that role on.")
+
+    # Only a finished sign-in can switch: not a re-check token, and only one
+    # tied to a session, so signing out still ends the switched token too.
+    if current_user.get("reauth") or current_user.get("type") or not current_user.get("jti"):
+        raise HTTPException(status_code=401, detail="Sign in again to switch roles.")
+    claims = {k: current_user[k] for k in ("sub", "email", "account_type", "organization_id", "jti") if k in current_user}
+    claims["role"] = body.role
+    exp = current_user.get("exp")
+    remaining = (
+        timedelta(seconds=max(60, int(exp) - int(datetime.now(timezone.utc).timestamp())))
+        if exp
+        else None
+    )
+    token = create_access_token(claims, expires_delta=remaining)
+    await asyncio.to_thread(member_roles.remember_role, row["id"], body.role)
+    try:
+        from ..services import audit_service
+
+        await audit_service.log_action(
+            action_type="user.role_switched",
+            entity_type="user",
+            entity_id=str(user_id),
+            user_id=str(user_id),
+            organization_id=str(org_id),
+            details={"from": current_user.get("role"), "to": body.role},
+        )
+    except Exception as exc:
+        logger.debug("switch_role audit failed: %s", exc)
+
+    me = await get_me({**claims, "role": body.role})
+    return {"access_token": token, "token_type": "bearer", "user": me["user"]}
+
+
 @router.get("/me")
 async def get_me(current_user: dict = Depends(get_current_user)):
     user_id = current_user.get("sub")
@@ -1292,15 +1364,24 @@ async def get_me(current_user: dict = Depends(get_current_user)):
     if onboarding_complete is None:
         onboarding_complete = True
     full_name = (profile.get("full_name") or "").strip() or None
-    role = profile.get("role") or current_user.get("role", "support_worker")
     org_id = profile.get("organization_id") or current_user.get("organization_id")
+    roles_info = await asyncio.to_thread(
+        _roles_fields, user_id, org_id, profile.get("role") or current_user.get("role", "support_worker")
+    )
+    # The role they are working as is the one in their token, while they
+    # still hold it; otherwise their main role.
+    token_role = current_user.get("role")
+    role = token_role if token_role in roles_info.get("roles", []) else (
+        profile.get("role") or token_role or "support_worker"
+    )
     return {
         "user": {
             **_practice_admin_fields(role, org_id),
+            **roles_info,
             "id": user_id,
             "email": current_user.get("email"),
             "full_name": full_name,
-            "role": profile.get("role") or current_user.get("role", "support_worker"),
+            "role": role,
             "account_type": current_user.get("account_type")
             or profile.get("account_type")
             or "independent_worker",

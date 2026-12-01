@@ -78,6 +78,12 @@ export interface AuthUser {
   practice_admin_enabled?: boolean;
   /** practice_admin only: what this organisation calls the role. */
   role_label?: string | null;
+  /** Every role this person holds here, main role first. More than one
+   *  means they can switch ("Working as"); `role` is the one in use. */
+  roles?: UserRole[];
+  primary_role?: UserRole;
+  /** What this organisation calls each held role, when renamed. */
+  role_names?: Partial<Record<UserRole, string>>;
 }
 
 export type LoginResult =
@@ -104,6 +110,8 @@ interface AuthContextType {
   logout: () => void;
   updateUser: (updates: Partial<AuthUser>) => void;
   updateToken: (newToken: string) => Promise<void>;
+  /** Work as another role this person holds. Resolves with the updated user. */
+  switchRole: (role: UserRole) => Promise<AuthUser>;
 }
 
 
@@ -161,6 +169,12 @@ function mapAuthUser(data: { user: Record<string, unknown> }): AuthUser {
     deactivation_note: (user.deactivation_note as string | null | undefined) ?? null,
     practice_admin_enabled: user.practice_admin_enabled === true,
     role_label: typeof user.role_label === "string" ? user.role_label : null,
+    roles: Array.isArray(user.roles) ? (user.roles as UserRole[]) : undefined,
+    primary_role: typeof user.primary_role === "string" ? (user.primary_role as UserRole) : undefined,
+    role_names:
+      user.role_names && typeof user.role_names === "object"
+        ? (user.role_names as Partial<Record<UserRole, string>>)
+        : undefined,
   };
 }
 
@@ -418,6 +432,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [user]);
 
+  const switchRole = useCallback(async (role: UserRole): Promise<AuthUser> => {
+    const res = await apiFetch("/api/auth/switch-role", {
+      method: "POST",
+      headers: { ...authRequestHeaders(), Authorization: `Bearer ${_currentToken ?? ""}` },
+      body: JSON.stringify({ role }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.access_token || !data.user) {
+      throw new Error(typeof data.detail === "string" ? data.detail : "Couldn't switch role. Try again.");
+    }
+    const fresh = mapAuthUser({ user: data.user });
+    // Another role sees other things: nothing cached for the old one stays.
+    queryClient.clear();
+    clearCachedSettings();
+    persistSession(data.access_token, fresh, getRememberDevicePreference());
+    return fresh;
+  }, [persistSession]);
+
   useEffect(() => {
     const handleUnauthorized = () => {
       captureCurrentRestoreContext(user?.id);
@@ -444,6 +476,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         logout,
         updateUser,
         updateToken,
+        switchRole,
       }}
     >
       {children}

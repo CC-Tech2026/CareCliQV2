@@ -29,6 +29,7 @@ import { FloatingAiAssistant } from "@/components/layout/FloatingAiAssistant";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/lib/use-settings";
 import { useAuth } from "@/contexts/AuthContext";
+import { roleName } from "@/components/layout/RoleSwitcher";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { isWorkerMobileShiftDetailPath, workerMobileShiftBackHref } from "@/lib/worker-shift-routes";
 import { useGetUnreadAlerts } from "@workspace/api-client-react";
@@ -715,7 +716,7 @@ export function AppLayout({ children, rightRail }: { children: React.ReactNode; 
   const { data: alerts = [] } = useGetUnreadAlerts();
 
   const displayName = user?.full_name || settings?.name || user?.email || translate("common.supportWorker");
-  const displayRole = user?.role?.replace(/_/g, " ") ?? settings?.credentials ?? translate("common.supportWorker");
+  const displayRole = (user?.role ? roleName(user, user.role) : null) ?? settings?.credentials ?? translate("common.supportWorker");
   const initials    = getInitials(displayName);
   const alertCount  = Array.isArray(alerts) ? alerts.length : 0;
   const userRole    = user?.role as NavRole | undefined;

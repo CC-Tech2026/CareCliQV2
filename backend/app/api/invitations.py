@@ -35,7 +35,7 @@ from ..services.email_service import queue_invitation_email, queue_invite_verifi
 from ..services.employee_id_service import generate_employee_id
 from ..services.password_policy import auth_password_error, validate_password_policy
 from ..services.supabase_client import get_supabase_admin
-from ..services import audit_service, webhook_service
+from ..services import audit_service, member_roles, webhook_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/invitations", tags=["invitations"])
@@ -874,14 +874,25 @@ async def list_members(current_user: dict = Depends(get_current_user)):
 
     try:
         supabase = get_supabase_admin()
-        result = (
-            supabase.table("organization_members")
-            .select("id, user_id, role, is_active, joined_at, branch_id")
-            .eq("organization_id", org_id)
-            .eq("is_active", "true")
-            .execute()
-        )
+        try:
+            result = (
+                supabase.table("organization_members")
+                .select("id, user_id, role, extra_roles, is_active, joined_at, branch_id")
+                .eq("organization_id", org_id)
+                .eq("is_active", "true")
+                .execute()
+            )
+        except Exception:  # migration 280 not applied yet
+            result = (
+                supabase.table("organization_members")
+                .select("id, user_id, role, is_active, joined_at, branch_id")
+                .eq("organization_id", org_id)
+                .eq("is_active", "true")
+                .execute()
+            )
         members = result.data or []
+        for m in members:
+            m["extra_roles"] = m.get("extra_roles") or []
 
         # Batch-fetch user names + emails
         user_ids = [m["user_id"] for m in members]
@@ -935,8 +946,13 @@ async def update_member_role(
                     detail="Cannot demote the last coordinator in the organization. Ensure at least one coordinator remains."
                 )
         
+        # A new main role can't also be listed as an extra role (migration 280).
+        update: dict = {"role": new_role}
+        current = member_roles.member_by_id(member_id, org_id)
+        if current is not None and new_role in (current.get("extra_roles") or []):
+            update["extra_roles"] = [r for r in current["extra_roles"] if r != new_role]
         # Update organization_members (source of truth on login)
-        member_row = supabase.table("organization_members").update({"role": new_role}).eq("id", member_id).eq("organization_id", org_id).returning("*").execute()
+        member_row = supabase.table("organization_members").update(update).eq("id", member_id).eq("organization_id", org_id).returning("*").execute()
         if not (member_row.data or []):
             raise HTTPException(status_code=404, detail="Member not found")
         user_id = member_row.data[0].get("user_id")
@@ -949,6 +965,60 @@ async def update_member_role(
     except Exception as e:
         logger.error("update_member_role error: %s", e)
         raise HTTPException(status_code=500, detail="Failed to update role")
+
+
+class ExtraRolesRequest(BaseModel):
+    extra_roles: list[str]
+
+
+@router.put("/members/{member_id}/extra-roles", status_code=200)
+async def update_member_extra_roles(
+    member_id: str,
+    body: ExtraRolesRequest,
+    request: Request,
+    current_user: dict = Depends(get_current_user),
+):
+    """Set the other roles a person holds on top of their main role, for
+    example a director who is also a practitioner. They switch between roles
+    in the app. Same people and re-check as changing the main role."""
+    if current_user.get("role") not in COORDINATOR_ROLES:
+        raise HTTPException(status_code=403, detail="Access denied")
+    require_recent_reauth(request, current_user)
+
+    org_id = current_user.get("organization_id")
+    member = member_roles.member_by_id(member_id, org_id)
+    if member is None:
+        raise HTTPException(status_code=404, detail="Member not found")
+    try:
+        extras = member_roles.validate_extra_roles(member["role"], body.extra_roles, invite_roles_for(org_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    removed = set(member.get("extra_roles") or []) - set(extras)
+    update: dict = {"extra_roles": extras}
+    if member.get("last_role") in removed:
+        update["last_role"] = None
+    get_supabase_admin().table("organization_members").update(update).eq("id", member_id).eq("organization_id", org_id).execute()
+
+    # Someone signed in as a role they no longer hold must sign in again.
+    if removed and member.get("user_id"):
+        from ..services import device_security_service as dss
+
+        # Ends sign-ins only; trusted devices stay, so no extra MFA step. Your
+        # own current sign-in stays unless you removed the role you're using.
+        is_self = str(member["user_id"]) == str(current_user.get("sub"))
+        keep = current_user.get("jti") if is_self and current_user.get("role") not in removed else None
+        dss.revoke_other_sessions(str(member["user_id"]), keep)
+    await audit_service.log_action(
+        action_type="member.extra_roles_changed",
+        entity_type="organization_member",
+        entity_id=str(member_id),
+        user_id=str(current_user.get("sub")),
+        organization_id=str(org_id),
+        before_state={"extra_roles": member.get("extra_roles") or []},
+        after_state={"extra_roles": extras},
+    )
+    return {"ok": True, "extra_roles": extras}
 
 
 @router.delete("/members/{member_id}", status_code=204)

@@ -4,8 +4,10 @@
  * Quill and billing banners, none of which this role may reach.
  */
 import { Link, useLocation } from "wouter";
-import { CalendarDays, Inbox, LogOut, Sun, UserRound, UserPlus } from "lucide-react";
+import { useState } from "react";
+import { CalendarDays, ChevronDown, Inbox, LogOut, Sun, UserRound, UserPlus } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { RoleSwitchList, useHasSeveralRoles } from "@/components/layout/RoleSwitcher";
 import { useOrgQuery } from "@/hooks/useOrgQuery";
 import { listInbox } from "@/services/officeService";
 import { CareCliQLogoSm } from "@/components/CareCliQLogo";
@@ -29,6 +31,8 @@ export function OfficeLayout({ children }: { children: React.ReactNode }) {
   const enabled = user?.practice_admin_enabled === true;
   const unread = useInboxUnread();
   const roleName = user?.role_label || "Practice coordinator";
+  const several = useHasSeveralRoles();
+  const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <div className="min-h-screen" style={{ background: "var(--cc-bg)", color: "var(--cc-text)" }}>
@@ -66,10 +70,33 @@ export function OfficeLayout({ children }: { children: React.ReactNode }) {
                 );
               })}
           </nav>
-          <div className="hidden text-right sm:block">
-            <div className="text-[12px] font-semibold leading-tight">{user?.full_name || user?.email}</div>
-            <div className="text-[11px] leading-tight" style={{ color: "var(--cc-muted)" }}>{roleName}</div>
-          </div>
+          {several ? (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-expanded={menuOpen}
+                aria-label="Working as"
+                className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-right hover:bg-[var(--cc-soft)]"
+              >
+                <span className="hidden sm:block">
+                  <span className="block text-[12px] font-semibold leading-tight">{user?.full_name || user?.email}</span>
+                  <span className="block text-[11px] leading-tight" style={{ color: "var(--cc-muted)" }}>Working as {roleName}</span>
+                </span>
+                <ChevronDown size={15} style={{ color: "var(--cc-muted)" }} />
+              </button>
+              {menuOpen && (
+                <div className="absolute right-0 top-11 z-50 w-64 rounded-2xl border p-1.5 shadow-2xl" style={{ background: "var(--cc-surface)", borderColor: "var(--cc-border)" }}>
+                  <RoleSwitchList onDone={() => setMenuOpen(false)} />
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="hidden text-right sm:block">
+              <div className="text-[12px] font-semibold leading-tight">{user?.full_name || user?.email}</div>
+              <div className="text-[11px] leading-tight" style={{ color: "var(--cc-muted)" }}>{roleName}</div>
+            </div>
+          )}
           <button
             type="button"
             onClick={logout}

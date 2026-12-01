@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiFetch } from "@/lib/api-fetch";
 import { jsonFetch } from "@/services/http";
+import { getPracticeAdminSettings } from "@/services/officeService";
 
 const TEXT = "var(--cc-text)";
 const MUTED = "var(--cc-muted)";
@@ -23,7 +24,11 @@ export type OrgMember = {
   email: string;
   /** Office the member works from (198_branches.sql). */
   branch_id?: string | null;
+  /** Roles held on top of the main one; they switch between them (280). */
+  extra_roles?: string[];
 };
+
+const DEFAULT_EXTRA_NAMES: Record<string, string> = { practice_admin: "Practice coordinator" };
 
 const ROLE_LABELS: Record<string, string> = {
   support_worker: "Support worker",
@@ -34,13 +39,19 @@ const ROLE_LABELS: Record<string, string> = {
 // The roles an office can move someone between. A managing director's role
 // isn't changed from here.
 const CHANGEABLE_ROLES = ["support_worker", "support_coordinator"] as const;
+// Roles someone can hold on top of their main role (never director).
+const EXTRA_ROLES = ["support_coordinator", "practice_admin", "support_worker"] as const;
 
 /** Everyone with access to the organisation (office staff as well as support
  * workers): their role, their office, and removing them. This used to live
  * in Settings, under Team; it belongs with the rest of the team. */
 export function OrgMembersPanel({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { user } = useAuth();
+  const { user, token, updateToken } = useAuth();
   const isMD = user?.role === "managing_director";
+  const practice = useOrgQuery(["practice-admin-setting"], { queryFn: getPracticeAdminSettings, retry: false, enabled: open });
+  const labels = (practice.data?.labels ?? {}) as Record<string, string | undefined>;
+  const nameOf = (role: string) => labels[role] || ROLE_LABELS[role] || DEFAULT_EXTRA_NAMES[role] || role;
+  const offered = EXTRA_ROLES.filter((r) => r !== "practice_admin" || practice.data?.enabled);
   const { toast } = useToast();
   const { requireReAuth, modal: reauthModal } = useReAuth();
   const { branches, byId: branchById, multiBranch } = useBranches();
@@ -70,6 +81,39 @@ export function OrgMembersPanel({ open, onOpenChange }: { open: boolean; onOpenC
       toast({ title: "Role updated", description: `${member.full_name || member.email} is now a ${(ROLE_LABELS[role] ?? role).toLowerCase()}.` });
     } catch {
       toast({ title: "Couldn't update the role", variant: "destructive" });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function changeExtraRoles(member: OrgMember, role: string, on: boolean) {
+    const current = member.extra_roles ?? [];
+    const next = on ? [...current, role] : current.filter((r) => r !== role);
+    setBusyId(member.id);
+    try {
+      const done = await requireReAuth(async () => {
+        await jsonFetch(`/api/invitations/members/${member.id}/extra-roles`, {
+          method: "PUT",
+          body: JSON.stringify({ extra_roles: next }),
+        });
+        return true;
+      });
+      await members.refetch();
+      if (!done) {
+        toast({ title: "Roles weren't changed" });
+        return;
+      }
+      const who = member.full_name || member.email;
+      toast({
+        title: on ? `${who} can now work as ${nameOf(role)}` : `${who} no longer works as ${nameOf(role)}`,
+        description: on
+          ? "They switch roles from the menu under their name."
+          : "If they were signed in, they'll need to sign in again.",
+      });
+      // Your own roles changed: refresh them so the switcher shows at once.
+      if (member.user_id === user?.id && token) await updateToken(token);
+    } catch (err) {
+      toast({ title: "Couldn't change their roles", description: err instanceof Error ? err.message : undefined, variant: "destructive" });
     } finally {
       setBusyId(null);
     }
@@ -130,7 +174,7 @@ export function OrgMembersPanel({ open, onOpenChange }: { open: boolean; onOpenC
         onOpenChange={onOpenChange}
         icon={Users2}
         title="Members and roles"
-        description="Everyone with access to your organisation, including office staff. Change someone's role or office, or remove their access."
+        description="Everyone with access to your organisation, including office staff. Change someone's role or office, give them other roles to switch between, or remove their access."
         wide
         footer={
           <Button variant="outline" onClick={() => onOpenChange(false)}>
@@ -174,7 +218,7 @@ export function OrgMembersPanel({ open, onOpenChange }: { open: boolean; onOpenC
 
                   {isSelf || !CHANGEABLE_ROLES.includes(m.role as (typeof CHANGEABLE_ROLES)[number]) ? (
                     <span className="text-[12.5px]" style={{ color: TEXT }}>
-                      {ROLE_LABELS[m.role] ?? m.role}
+                      {nameOf(m.role)}
                     </span>
                   ) : (
                     <select
@@ -187,7 +231,7 @@ export function OrgMembersPanel({ open, onOpenChange }: { open: boolean; onOpenC
                     >
                       {CHANGEABLE_ROLES.map((r) => (
                         <option key={r} value={r}>
-                          {ROLE_LABELS[r]}
+                          {nameOf(r)}
                         </option>
                       ))}
                     </select>
@@ -228,6 +272,33 @@ export function OrgMembersPanel({ open, onOpenChange }: { open: boolean; onOpenC
                     >
                       {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserMinus size={15} />}
                     </button>
+                  )}
+
+                  {m.role !== "participant" && (
+                    <fieldset className="basis-full" disabled={busy}>
+                      <legend className="sr-only">Other roles for {m.full_name || m.email}</legend>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px]" style={{ color: TEXT }}>
+                        <span style={{ color: MUTED }}>Also works as</span>
+                        {offered
+                          .filter((r) => r !== m.role)
+                          .map((r) => {
+                            const id = `extra-${m.id}-${r}`;
+                            const checked = (m.extra_roles ?? []).includes(r);
+                            return (
+                              <label key={r} htmlFor={id} className="inline-flex cursor-pointer items-center gap-1.5">
+                                <input
+                                  id={id}
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={(e) => void changeExtraRoles(m, r, e.target.checked)}
+                                  className="h-3.5 w-3.5 accent-[var(--cc-navy,#1E2A4A)]"
+                                />
+                                {nameOf(r)}
+                              </label>
+                            );
+                          })}
+                      </div>
+                    </fieldset>
                   )}
                 </li>
               );

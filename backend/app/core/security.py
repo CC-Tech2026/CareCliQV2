@@ -50,6 +50,8 @@ PRACTICE_ADMIN_ACCOUNT_PATH_PREFIXES = (
     "/api/auth/logout",
     "/api/auth/supabase-refresh",
     "/api/auth/password-reset/",
+    # Someone who also holds another role switches to it from here.
+    "/api/auth/switch-role",
 )
 PRACTICE_ADMIN_ACCOUNT_EXACT_PATHS = PARTICIPANT_ALLOWED_EXACT_PATHS
 PRACTICE_ADMIN_WORK_PATHS = tuple(re.compile(p) for p in (

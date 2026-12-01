@@ -50,6 +50,7 @@ import {
 import { useTheme } from "next-themes";
 
 import { useAuth } from "@/contexts/AuthContext";
+import { RoleSwitchList } from "@/components/layout/RoleSwitcher";
 import { apiFetch } from "@/lib/api-fetch";
 import { useAccessibility } from "@/contexts/AccessibilityContext";
 import { NAV_INDIGO_NIGHT_HEX } from "@/lib/nav-colors";
@@ -851,6 +852,7 @@ export function HubLayout({ children }: { children: React.ReactNode }) {
                     {organisationDisplay}
                   </p>
                 </div>
+                <RoleSwitchList onDone={() => setProfileOpen(false)} className="border-b border-[var(--cc-border)] py-1" />
                 <div className="py-1">
                   <Link
                     href="/settings"

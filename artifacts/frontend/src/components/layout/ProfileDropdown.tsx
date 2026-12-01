@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAccessibility } from "@/contexts/AccessibilityContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { RoleSwitchList } from "@/components/layout/RoleSwitcher";
 
 interface ProfileDropdownProps {
   displayName: string;
@@ -90,6 +91,8 @@ export function ProfileDropdown({
             {displayRole}
           </p>
         </div>
+
+        <RoleSwitchList onDone={() => setOpen(false)} className="border-b px-3 py-1" />
 
         <ProfileThemeToggle />
 
