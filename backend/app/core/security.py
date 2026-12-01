@@ -59,6 +59,16 @@ def decode_access_token(token: str) -> Optional[dict]:
         return None
 
 
+def is_sign_in_token(payload: dict) -> bool:
+    """A token from a finished sign-in. The MFA challenge tokens login hands
+    out after the password step (type mfa_challenge / mfa_challenge_native)
+    are signed with the same key and carry the same user claims, so without
+    this they worked as a full sign-in for their five minutes, skipping the
+    second factor. They are only good at /auth/login/mfa*, which decode them
+    directly."""
+    return not payload.get("type")
+
+
 async def _session_is_active(jti: str) -> bool:
     """Whether this sign-in hasn't been ended (signed out, revoked, org
     suspended). It's a database read, so it runs on a worker thread: run
@@ -87,7 +97,7 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     payload = decode_access_token(credentials.credentials)
-    if not payload:
+    if not payload or not is_sign_in_token(payload):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
@@ -128,7 +138,7 @@ async def get_optional_user(
     if not credentials:
         return None
     payload = decode_access_token(credentials.credentials)
-    if not payload:
+    if not payload or not is_sign_in_token(payload):
         return None
     if payload.get("role") == "participant" and not participant_may_call(request.url.path):
         return None
