@@ -23,6 +23,8 @@ router = APIRouter(prefix="/organization/practice-admin", tags=["practice-admin-
 class PracticeAdminSettingsBody(BaseModel):
     enabled: Optional[bool] = None
     role_labels: Optional[dict[str, Optional[str]]] = None
+    # Whether the practice has support workers on shifts (migration 281).
+    uses_support_workers: Optional[bool] = None
 
 
 def _org(user: dict) -> str:
@@ -49,7 +51,8 @@ async def change_practice_admin_setting(
         raise HTTPException(status_code=403, detail="Only the managing director can change this.")
     try:
         settings = practice_admin_settings.save_settings(
-            org_id, enabled=body.enabled, role_labels=body.role_labels
+            org_id, enabled=body.enabled, role_labels=body.role_labels,
+            uses_support_workers=body.uses_support_workers,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
@@ -58,7 +61,11 @@ async def change_practice_admin_setting(
             action_type="organization.practice_admin_settings_changed",
             entity_type="organization", entity_id=org_id, user_id=str(get_user_id(current_user)),
             organization_id=org_id,
-            details={"enabled": body.enabled, "labels_changed": body.role_labels is not None},
+            details={
+                "enabled": body.enabled,
+                "labels_changed": body.role_labels is not None,
+                "uses_support_workers": body.uses_support_workers,
+            },
         )
     except Exception:
         pass

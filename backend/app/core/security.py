@@ -71,6 +71,8 @@ PRACTICE_ADMIN_WORK_PATHS = tuple(re.compile(p) for p in (
     # Participant details for office work only (office_participants.py).
     r"^/api/office/participants(/|$)",
     r"^/api/office/due-dates$",
+    # Appointments (appointments.py, can_schedule).
+    r"^/api/appointments(/|$)",
     # App-wide reads: the organisation's subscription state (the read-only
     # banner) and the caller's own temporary access grants.
     r"^/api/platform-billing/access$",

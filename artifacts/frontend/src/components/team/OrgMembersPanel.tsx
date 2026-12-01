@@ -26,7 +26,12 @@ export type OrgMember = {
   branch_id?: string | null;
   /** Roles held on top of the main one; they switch between them (280). */
   extra_roles?: string[];
+  /** Takes appointments (migration 281). Null: by role, coordinators do. */
+  sees_clients?: boolean | null;
+  discipline?: string | null;
 };
+
+const seesClients = (m: OrgMember) => m.sees_clients ?? m.role === "support_coordinator";
 
 const DEFAULT_EXTRA_NAMES: Record<string, string> = { practice_admin: "Practice coordinator" };
 
@@ -128,6 +133,33 @@ export function OrgMembersPanel({ open, onOpenChange }: { open: boolean; onOpenC
       if (member.user_id === user?.id && token) await updateToken(token);
     } catch (err) {
       toast({ title: "Couldn't change their roles", description: err instanceof Error ? err.message : undefined, variant: "destructive" });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function changePractitioner(member: OrgMember, change: { sees_clients?: boolean; discipline?: string }) {
+    const next = {
+      sees_clients: change.sees_clients ?? seesClients(member),
+      discipline: change.discipline ?? member.discipline ?? "",
+    };
+    if (next.sees_clients === seesClients(member) && (next.discipline || "") === (member.discipline || "")) return;
+    setBusyId(member.id);
+    try {
+      await jsonFetch(`/api/invitations/members/${member.id}/practitioner`, {
+        method: "PUT",
+        body: JSON.stringify({ sees_clients: next.sees_clients, discipline: next.discipline || null }),
+      });
+      await members.refetch();
+      if (change.sees_clients !== undefined) {
+        const who = member.full_name || member.email;
+        toast({
+          title: change.sees_clients ? `${who} now takes appointments` : `${who} no longer takes appointments`,
+          description: change.sees_clients ? "They have a column on the appointments calendar." : undefined,
+        });
+      }
+    } catch (err) {
+      toast({ title: "Not saved", description: err instanceof Error ? err.message : undefined, variant: "destructive" });
     } finally {
       setBusyId(null);
     }
@@ -314,6 +346,37 @@ export function OrgMembersPanel({ open, onOpenChange }: { open: boolean; onOpenC
                           })}
                       </div>
                     </fieldset>
+                  )}
+
+                  {/* An API from before appointments sends no sees_clients: offer nothing it can't save. */}
+                  {"sees_clients" in m && m.role !== "participant" && (
+                    <div className="flex basis-full flex-wrap items-center gap-x-3 gap-y-1.5 text-[12.5px]" style={{ color: TEXT }}>
+                      <label htmlFor={`sees-${m.id}`} className="inline-flex cursor-pointer items-center gap-1.5">
+                        <input
+                          id={`sees-${m.id}`}
+                          type="checkbox"
+                          disabled={busy}
+                          checked={seesClients(m)}
+                          onChange={(e) => void changePractitioner(m, { sees_clients: e.target.checked })}
+                          className="h-3.5 w-3.5 accent-[var(--cc-navy,#1E2A4A)]"
+                        />
+                        Sees clients
+                      </label>
+                      {seesClients(m) && (
+                        <input
+                          key={`${m.id}-${m.discipline ?? ""}`}
+                          aria-label={`What ${m.full_name || m.email} practises`}
+                          defaultValue={m.discipline ?? ""}
+                          maxLength={60}
+                          disabled={busy}
+                          placeholder="Discipline, e.g. PBS, counselling"
+                          onBlur={(e) => void changePractitioner(m, { discipline: e.target.value.trim() })}
+                          onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                          className="h-7 w-56 rounded-md border bg-transparent px-2 text-[12.5px] outline-none focus-visible:ring-2"
+                          style={{ borderColor: BORDER, color: TEXT, ["--tw-ring-color" as string]: "var(--cc-plum)" }}
+                        />
+                      )}
+                    </div>
                   )}
                 </li>
               );

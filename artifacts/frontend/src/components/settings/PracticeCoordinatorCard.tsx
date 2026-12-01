@@ -78,6 +78,24 @@ export function PracticeCoordinatorCard() {
         )}
       </div>
 
+      {s.can_change && (
+        <div className="flex items-start justify-between gap-4 border-t border-cc-border pt-3">
+          <div className="min-w-0">
+            <p className="text-[13px] font-semibold" style={{ color: TEXT }}>Support workers on shifts</p>
+            <p className="mt-0.5 text-[12px]" style={{ color: MUTED }}>
+              Turn off if clients only see practitioners at appointments. The roster then leaves the {shownName.toLowerCase()}'s
+              pages, and Appointments is where bookings happen.
+            </p>
+          </div>
+          <Switch
+            aria-label="Support workers on shifts"
+            checked={s.uses_support_workers !== false}
+            disabled={busy}
+            onCheckedChange={(on) => void save({ uses_support_workers: on }, on ? "Roster shown" : "Roster hidden")}
+          />
+        </div>
+      )}
+
       {s.can_change && s.enabled && <ClinicalAccess roleName={shownName} />}
 
       {s.can_change && (

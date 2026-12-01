@@ -10,23 +10,31 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useTheme } from "next-themes";
-import { Bell, CalendarDays, ChevronDown, Inbox, LogOut, Moon, Sun, UserPlus, UserRound } from "lucide-react";
+import { Bell, CalendarClock, CalendarDays, ChevronDown, Inbox, LogOut, Moon, Sun, UserPlus, UserRound } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAccessibility } from "@/contexts/AccessibilityContext";
 import { RoleSwitchList } from "@/components/layout/RoleSwitcher";
 import { SectionInfo } from "@/components/ui/section-info";
 import { useOrgQuery } from "@/hooks/useOrgQuery";
 import { apiFetch } from "@/lib/api-fetch";
-import { listInbox } from "@/services/officeService";
+import { getAppointmentsSetup, listInbox } from "@/services/officeService";
 import { getOrganizationBranding, type OrganizationBranding } from "@/services/organizationBrandingService";
 
 const NAV = [
   { href: "/office", label: "Today", icon: Sun },
-  { href: "/office/participants", label: "Participants", icon: UserRound },
+  { href: "/office/appointments", label: "Appointments", icon: CalendarClock },
   { href: "/office/roster", label: "Roster", icon: CalendarDays },
+  { href: "/office/participants", label: "Participants", icon: UserRound },
   { href: "/office/onboarding", label: "Onboarding", icon: UserPlus },
   { href: "/office/inbox", label: "Inbox", icon: Inbox },
 ] as const;
+
+/** Whether the practice has support workers on shifts. True until the
+ *  director turns it off, so nothing disappears while it loads. */
+export function useUsesSupportWorkers(enabled = true) {
+  const setup = useOrgQuery(["appointments", "setup"], { queryFn: getAppointmentsSetup, enabled, staleTime: 5 * 60_000 });
+  return setup.data?.uses_support_workers !== false;
+}
 
 const DEFAULT_ROLE_NAME = "Practice coordinator";
 
@@ -76,6 +84,7 @@ export function OfficeLayout({ children }: { children: React.ReactNode }) {
   const roleName = user?.role_label || DEFAULT_ROLE_NAME;
   const displayName = user?.full_name || user?.email || "You";
   const org = useOrganisation(enabled);
+  const usesSupportWorkers = useUsesSupportWorkers(enabled);
   const [logoFailed, setLogoFailed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -96,7 +105,7 @@ export function OfficeLayout({ children }: { children: React.ReactNode }) {
   }, [menuOpen]);
 
   const navLinks = (compact: boolean) =>
-    NAV.map(({ href, label, icon: Icon }) => {
+    NAV.filter((item) => item.href !== "/office/roster" || usesSupportWorkers).map(({ href, label, icon: Icon }) => {
       const active = isActive(location, href);
       return (
         <Link

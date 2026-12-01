@@ -874,25 +874,28 @@ async def list_members(current_user: dict = Depends(get_current_user)):
 
     try:
         supabase = get_supabase_admin()
-        try:
-            result = (
-                supabase.table("organization_members")
-                .select("id, user_id, role, extra_roles, is_active, joined_at, branch_id")
-                .eq("organization_id", org_id)
-                .eq("is_active", "true")
-                .execute()
-            )
-        except Exception:  # migration 280 not applied yet
-            result = (
-                supabase.table("organization_members")
-                .select("id, user_id, role, is_active, joined_at, branch_id")
-                .eq("organization_id", org_id)
-                .eq("is_active", "true")
-                .execute()
-            )
-        members = result.data or []
+        result = None
+        for columns in (
+            "id, user_id, role, extra_roles, sees_clients, discipline, is_active, joined_at, branch_id",
+            "id, user_id, role, extra_roles, is_active, joined_at, branch_id",  # before migration 281
+            "id, user_id, role, is_active, joined_at, branch_id",  # before migration 280
+        ):
+            try:
+                result = (
+                    supabase.table("organization_members")
+                    .select(columns)
+                    .eq("organization_id", org_id)
+                    .eq("is_active", "true")
+                    .execute()
+                )
+                break
+            except Exception:
+                continue
+        members = (result.data if result else None) or []
         for m in members:
             m["extra_roles"] = m.get("extra_roles") or []
+            m.setdefault("sees_clients", None)
+            m.setdefault("discipline", None)
 
         # Batch-fetch user names + emails
         user_ids = [m["user_id"] for m in members]
@@ -1017,6 +1020,47 @@ async def update_member_extra_roles(
         after_state={"extra_roles": extras},
     )
     return {"ok": True, "extra_roles": extras}
+
+
+class PractitionerRequest(BaseModel):
+    # None: decided by role (support coordinators see clients).
+    sees_clients: bool | None = None
+    discipline: str | None = None
+
+
+@router.put("/members/{member_id}/practitioner", status_code=200)
+async def update_member_practitioner(
+    member_id: str,
+    body: PractitionerRequest,
+    current_user: dict = Depends(get_current_user),
+):
+    """Whether someone takes appointments, and what they practise (migration
+    281). The director ticks it for themselves to appear on the calendar."""
+    if current_user.get("role") not in COORDINATOR_ROLES:
+        raise HTTPException(status_code=403, detail="Access denied")
+    org_id = current_user.get("organization_id")
+    discipline = (body.discipline or "").strip() or None
+    if discipline and len(discipline) > 60:
+        raise HTTPException(status_code=422, detail="Keep the discipline to 60 characters.")
+    supabase = get_supabase_admin()
+    found = (
+        supabase.table("organization_members").select("id, role").eq("id", member_id).eq("organization_id", org_id).limit(1).execute().data
+        or []
+    )
+    if not found:
+        raise HTTPException(status_code=404, detail="Member not found")
+    if found[0].get("role") == "participant":
+        raise HTTPException(status_code=422, detail="Participants don't take appointments.")
+    supabase.table("organization_members").update({"sees_clients": body.sees_clients, "discipline": discipline}).eq("id", member_id).eq("organization_id", org_id).execute()
+    await audit_service.log_action(
+        action_type="member.practitioner_changed",
+        entity_type="organization_member",
+        entity_id=str(member_id),
+        user_id=str(current_user.get("sub")),
+        organization_id=str(org_id),
+        after_state={"sees_clients": body.sees_clients, "discipline": discipline},
+    )
+    return {"ok": True, "sees_clients": body.sees_clients, "discipline": discipline}
 
 
 @router.delete("/members/{member_id}", status_code=204)

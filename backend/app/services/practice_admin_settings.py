@@ -90,7 +90,31 @@ def get_settings(organization_id: str) -> dict[str, Any]:
         "enabled": row.get("practice_admin_enabled") is True,
         "custom_labels": dict(custom),
         "labels": {role: role_label(role, custom) for role in DEFAULT_ROLE_LABELS},
+        "uses_support_workers": uses_support_workers(organization_id),
     }
+
+
+def uses_support_workers(organization_id: Optional[str]) -> bool:
+    """Whether the practice has support workers on shifts (migration 281).
+    True until the director says otherwise, and on a database without 281."""
+    if not organization_id:
+        return True
+    from .supabase_client import get_supabase_admin
+
+    try:
+        rows = (
+            get_supabase_admin()
+            .table("organizations")
+            .select("uses_support_workers")
+            .eq("organization_id", str(organization_id))
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+    except Exception:
+        return True
+    return not (rows and rows[0].get("uses_support_workers") is False)
 
 
 def save_settings(
@@ -98,6 +122,7 @@ def save_settings(
     *,
     enabled: Optional[bool] = None,
     role_labels: Any = None,
+    uses_support_workers: Optional[bool] = None,
 ) -> dict[str, Any]:
     """Change the switch and/or the role names. Raises ValueError for a bad
     label. Clears the cached switch so the change applies at once here."""
@@ -108,6 +133,8 @@ def save_settings(
         update["practice_admin_enabled"] = bool(enabled)
     if role_labels is not None:
         update["role_labels"] = clean_role_labels(role_labels)
+    if uses_support_workers is not None:
+        update["uses_support_workers"] = bool(uses_support_workers)
     if update:
         (
             get_supabase_admin()

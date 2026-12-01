@@ -263,16 +263,148 @@ export type PracticeAdminSettings = {
   custom_labels: Record<string, string>;
   labels: Record<string, string>;
   can_change: boolean;
+  /** Whether the practice has support workers on shifts (migration 281). */
+  uses_support_workers?: boolean;
 };
 
 export function getPracticeAdminSettings() {
   return jsonFetch<PracticeAdminSettings>("/api/organization/practice-admin");
 }
 
-export function savePracticeAdminSettings(body: { enabled?: boolean; role_labels?: Record<string, string | null> }) {
+export function savePracticeAdminSettings(body: {
+  enabled?: boolean;
+  role_labels?: Record<string, string | null>;
+  uses_support_workers?: boolean;
+}) {
   return jsonFetch<PracticeAdminSettings>("/api/organization/practice-admin", {
     method: "PUT",
     headers: json,
     body: JSON.stringify(body),
   });
+}
+
+// ── Appointments (backend/app/api/appointments.py) ───────────────────────
+
+export type ServiceType =
+  | "session" | "initial_assessment" | "pbs_session" | "counselling" | "assessment"
+  | "report_writing" | "supervision" | "group" | "support_coordination" | "other";
+export type DeliveryMode = "clinic" | "telehealth" | "home" | "community";
+export type FundingSource = "ndis" | "medicare" | "private" | "organisation";
+export type AppointmentStatus = "booked" | "confirmed" | "completed" | "cancelled" | "did_not_attend";
+
+export const SERVICE_LABEL: Record<ServiceType, string> = {
+  session: "Session",
+  initial_assessment: "Initial assessment",
+  pbs_session: "PBS session",
+  counselling: "Counselling",
+  assessment: "Assessment",
+  report_writing: "Report writing",
+  supervision: "Clinical supervision",
+  group: "Group program",
+  support_coordination: "Support coordination",
+  other: "Other",
+};
+export const DELIVERY_LABEL: Record<DeliveryMode, string> = {
+  clinic: "Clinic",
+  telehealth: "Telehealth",
+  home: "Home visit",
+  community: "Community",
+};
+export const FUNDING_LABEL: Record<FundingSource, string> = {
+  ndis: "NDIS",
+  medicare: "Medicare",
+  private: "Private",
+  organisation: "Organisation",
+};
+export const STATUS_LABEL: Record<AppointmentStatus, string> = {
+  booked: "Booked",
+  confirmed: "Confirmed",
+  completed: "Attended",
+  cancelled: "Cancelled",
+  did_not_attend: "Did not attend",
+};
+
+export type Practitioner = {
+  id: string;
+  full_name: string;
+  photo_url?: string | null;
+  discipline?: string | null;
+  role?: string;
+};
+
+export type AppointmentsSetup = { practitioners: Practitioner[]; uses_support_workers: boolean };
+
+export type Appointment = {
+  id: string;
+  participant_id?: string | null;
+  client_name?: string | null;
+  client_display_name: string;
+  practitioner_id: string;
+  practitioner_name?: string | null;
+  starts_at: string;
+  ends_at: string;
+  service_type: ServiceType;
+  delivery_mode: DeliveryMode;
+  funding_source?: FundingSource | null;
+  status: AppointmentStatus;
+  cancellation_reason?: string | null;
+  office_notes?: string | null;
+  telehealth_link?: string | null;
+};
+
+export type AppointmentInput = {
+  participant_id?: string | null;
+  client_name?: string | null;
+  practitioner_id: string;
+  starts_at: string;
+  ends_at: string;
+  service_type: ServiceType;
+  delivery_mode: DeliveryMode;
+  funding_source?: FundingSource | null;
+  office_notes?: string | null;
+  telehealth_link?: string | null;
+  allow_clash?: boolean;
+};
+
+export type AppointmentChange = Partial<Omit<AppointmentInput, "participant_id" | "client_name">> & {
+  status?: AppointmentStatus;
+  cancellation_reason?: string | null;
+};
+
+/** Thrown when the practitioner already has something then; the caller can
+ *  ask and send the same request again with allow_clash. */
+export class AppointmentClash extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AppointmentClash";
+  }
+}
+
+async function appointmentRequest<T>(url: string, init: RequestInit): Promise<T> {
+  const res = await apiFetch(url, { ...init, headers: json });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 409 && data?.detail?.code === "clash") throw new AppointmentClash(data.detail.message);
+  if (!res.ok) {
+    const detail = data?.detail;
+    const msg = typeof detail === "string" ? detail : Array.isArray(detail) ? detail[0]?.msg : detail?.message;
+    throw new Error(msg || "That didn't work. Try again.");
+  }
+  return data as T;
+}
+
+export function getAppointmentsSetup() {
+  return jsonFetch<AppointmentsSetup>("/api/appointments/setup");
+}
+
+export function listAppointments(start: string, end: string) {
+  const qs = new URLSearchParams({ start, end });
+  return jsonFetch<Appointment[]>(`/api/appointments?${qs}`);
+}
+
+export function bookAppointment(body: AppointmentInput) {
+  return appointmentRequest<Appointment>("/api/appointments", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function changeAppointment(id: string, body: AppointmentChange) {
+  return appointmentRequest<Appointment>(`/api/appointments/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) });
 }
