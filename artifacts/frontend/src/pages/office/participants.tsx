@@ -14,8 +14,11 @@ import { OfficeLayout, OfficePageTitle } from "@/components/office/OfficeLayout"
 import {
   getCurrentBillingPeriod,
   getOfficeParticipant,
+  listOfficeDocuments,
   listOfficeParticipants,
+  listOfficeSessionNotes,
   listParticipantAgreements,
+  openOfficeDocument,
   openAgreementDocument,
   updateOfficeParticipant,
   type OfficeParticipant,
@@ -48,6 +51,9 @@ function ParticipantPanel({ id, onClose }: { id: string; onClose: () => void }) 
   const participant = useOrgQuery(["office", "participant", id], { queryFn: () => getOfficeParticipant(id) });
   const agreements = useOrgQuery(["office", "participant", id, "agreements"], { queryFn: () => listParticipantAgreements(id) });
   const billing = useOrgQuery(["office", "participant", id, "billing"], { queryFn: () => getCurrentBillingPeriod(id) });
+  const documents = useOrgQuery(["office", "participant", id, "documents"], { queryFn: () => listOfficeDocuments(id) });
+  const clinical = documents.data?.clinical_access === true;
+  const notes = useOrgQuery(["office", "participant", id, "notes"], { queryFn: () => listOfficeSessionNotes(id), enabled: clinical });
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<OfficeParticipantUpdate>({});
 
@@ -171,6 +177,74 @@ function ParticipantPanel({ id, onClose }: { id: string; onClose: () => void }) 
             </p>
             {billing.data?.message && <p className="mt-1 text-[12px]" style={{ color: "#B45309" }}>{billing.data.message}</p>}
           </section>
+
+          <section>
+            <h3 className="mb-2 text-[13px] font-black">Documents</h3>
+            {documents.isLoading ? <p className="text-[13px]" style={{ color: "var(--cc-muted)" }}>Loading…</p> : (documents.data?.documents ?? []).length === 0 ? (
+              <p className="text-[13px]" style={{ color: "var(--cc-muted)" }}>
+                No {clinical ? "" : "office "}documents yet.
+              </p>
+            ) : (
+              <ul className="divide-y rounded-xl border" style={{ borderColor: "var(--cc-border)" }}>
+                {(documents.data?.documents ?? []).map((d) => (
+                  <li key={d.id} className="flex items-center gap-3 px-3 py-2.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[13px] font-semibold">{d.title || d.category_label}</div>
+                      <div className="text-[12px]" style={{ color: "var(--cc-muted)" }}>
+                        {d.category_label}{d.document_date ? ` · ${fmtDate(d.document_date)}` : ""}
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => openOfficeDocument(id, d.id).catch((e: Error) => toast({ title: e.message, variant: "destructive" }))}
+                    >
+                      <FileText /> Open
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!clinical && !documents.isLoading && (
+              <p className="mt-1.5 text-[12px]" style={{ color: "var(--cc-muted)" }}>
+                Clinical documents and session notes need clinical access from your managing director.
+              </p>
+            )}
+          </section>
+
+          {clinical && (
+            <section>
+              <h3 className="mb-1 text-[13px] font-black">Session notes</h3>
+              <p className="mb-2 text-[12px]" style={{ color: "var(--cc-muted)" }}>
+                Read only, through your temporary clinical access. Every look is recorded.
+              </p>
+              {notes.isLoading ? <p className="text-[13px]" style={{ color: "var(--cc-muted)" }}>Loading…</p> : (notes.data ?? []).length === 0 ? (
+                <p className="text-[13px]" style={{ color: "var(--cc-muted)" }}>No sessions recorded yet.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {(notes.data ?? []).map((n) => (
+                    <li key={n.id} className="rounded-xl border px-3 py-2.5" style={{ borderColor: "var(--cc-border)" }}>
+                      <div className="text-[12px] font-semibold" style={{ color: "var(--cc-muted)" }}>
+                        {fmtDate(n.session_date)}{n.worker_name ? ` · ${n.worker_name}` : ""}
+                      </div>
+                      {n.withheld ? (
+                        <p className="mt-1 text-[13px] italic" style={{ color: "var(--cc-muted)" }}>
+                          This note isn't shown: it records a restrictive practice. A coordinator or the director can read it.
+                        </p>
+                      ) : (
+                        <>
+                          {n.note && <p className="mt-1 whitespace-pre-wrap text-[13px]">{n.note}</p>}
+                          {n.progress_toward_goals && (
+                            <p className="mt-1 text-[12px]"><span className="font-semibold">Goals: </span>{n.progress_toward_goals}</p>
+                          )}
+                        </>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
 
           <Button variant="ghost" onClick={onClose}>Close</Button>
         </div>

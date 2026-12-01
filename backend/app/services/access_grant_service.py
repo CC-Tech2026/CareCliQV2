@@ -47,7 +47,20 @@ CAPABILITIES: dict[str, str] = {
     # overhead settings) and the revenue report on Invoices. Invoicing and
     # NDIA claims themselves are already open to every coordinator.
     "financial_overview": "Finances, wages and revenue reports",
+    # Practice coordinators only (practice_admin): read-only session notes and
+    # clinical documents. Never restrictive-practice details, behaviour support
+    # plans or risk assessments (api/office_participants.py).
+    "clinical_view": "Read clinical records (session notes, clinical documents)",
 }
+
+# Which role each capability can be given to. Everything else is for support
+# coordinators, as before; clinical_view is for practice coordinators, since
+# coordinators already read clinical records.
+GRANTEE_ROLE: dict[str, str] = {"clinical_view": "practice_admin"}
+
+
+def grantee_role_for(capability: str) -> str:
+    return GRANTEE_ROLE.get(capability, "support_coordinator")
 
 MAX_GRANT_DURATION_DAYS = 90
 
@@ -126,10 +139,15 @@ async def create_grant(
     target_row = target.data if target and target.data else None
     if not target_row:
         raise HTTPException(status_code=404, detail="Target user not found in your organization.")
-    if target_row.get("role") != "support_coordinator":
+    wanted_role = grantee_role_for(capability)
+    if target_row.get("role") != wanted_role:
         raise HTTPException(
             status_code=422,
-            detail="Access grants are for coordinators only — this user isn't a support coordinator.",
+            detail=(
+                "Clinical access is for practice coordinators only."
+                if wanted_role == "practice_admin"
+                else "Access grants are for coordinators only — this user isn't a support coordinator."
+            ),
         )
 
     payload = {

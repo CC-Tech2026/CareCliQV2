@@ -56,6 +56,50 @@ export function updateOfficeParticipant(id: string, changes: OfficeParticipantUp
   });
 }
 
+// ── Documents and session notes ──────────────────────────────────────────
+
+export type OfficeDocument = {
+  id: string;
+  group: "office" | "clinical";
+  category_label: string;
+  title?: string | null;
+  document_date?: string | null;
+  uploaded_at?: string | null;
+};
+
+export function listOfficeDocuments(participantId: string) {
+  return jsonFetch<{ documents: OfficeDocument[]; clinical_access: boolean }>(
+    `/api/office/participants/${encodeURIComponent(participantId)}/documents`,
+  );
+}
+
+export async function openOfficeDocument(participantId: string, documentId: string) {
+  const { url } = await jsonFetch<{ url: string }>(
+    `/api/office/participants/${encodeURIComponent(participantId)}/documents/${encodeURIComponent(documentId)}/link`,
+  );
+  window.open(url, "_blank", "noopener");
+}
+
+export type OfficeSessionNote = {
+  id: string;
+  session_date?: string | null;
+  session_type?: string | null;
+  duration_minutes?: number | null;
+  worker_name?: string | null;
+  withheld: boolean;
+  note?: string | null;
+  outcomes?: string | null;
+  participant_response?: string | null;
+  progress_toward_goals?: string | null;
+};
+
+export async function listOfficeSessionNotes(participantId: string) {
+  const data = await jsonFetch<{ notes: OfficeSessionNote[] }>(
+    `/api/office/participants/${encodeURIComponent(participantId)}/session-notes?limit=30`,
+  );
+  return data.notes;
+}
+
 // ── Due dates ────────────────────────────────────────────────────────────
 
 export type DueKind = "plan_end" | "review" | "bsp_review";

@@ -101,6 +101,9 @@ EXPECTED_WORK_ROUTES = {
     # Participant details for office work
     "/api/office/participants",
     "/api/office/participants/{participant_id}",
+    "/api/office/participants/{participant_id}/documents",
+    "/api/office/participants/{participant_id}/documents/{document_id}/link",
+    "/api/office/participants/{participant_id}/session-notes",
     "/api/office/due-dates",
     "/api/platform-billing/access",
     "/api/me/access-grants",
@@ -694,3 +697,114 @@ def test_due_dates_endpoint_gate():
     with _switch(False):
         with pytest.raises(HTTPException):
             _run(api.office_due_dates(30, PADMIN))
+
+
+# ── Temporary clinical access (clinical_view grant) ──────────────────────
+
+
+def test_clinical_view_goes_only_to_practice_coordinators():
+    from backend.app.services import access_grant_service as ags
+
+    assert "clinical_view" in ags.CAPABILITIES
+    assert ags.grantee_role_for("clinical_view") == "practice_admin"
+    assert ags.grantee_role_for("financial_overview") == "support_coordinator"
+
+
+def test_migration_279_keeps_every_capability():
+    from pathlib import Path
+    from backend.app.services import access_grant_service as ags
+
+    sql = (Path(__file__).resolve().parents[1] / "supabase" / "migrations" / "279_access_grants_clinical_view.sql").read_text(encoding="utf-8")
+    for capability in ags.CAPABILITIES:
+        assert f"'{capability}'" in sql, capability
+
+
+def test_never_documents_stay_out_even_with_the_grant():
+    from backend.app.api import office_participants as api
+
+    never = {"behaviour_support_plan", "risk_assessment", "other"}
+    assert not never & (set(api.OFFICE_DOCUMENTS) | set(api.CLINICAL_DOCUMENTS))
+    assert not {"transcription", "audio_url", "photo_urls", "body_markers", "ai_summary",
+                "restrictive_practice_types", "compliance_notes"} & set(api.NOTE_COLUMNS)
+
+
+def _docs_db():
+    return _fake_db(
+        participants=[{"id": "p-a", "organization_id": ORG_A, "full_name": "A"}],
+        participant_documents=[
+            {"id": "d-plan", "participant_id": "p-a", "organization_id": ORG_A, "category": "ndis_plan", "title": "Plan"},
+            {"id": "d-gp", "participant_id": "p-a", "organization_id": ORG_A, "category": "gp_letter", "title": "GP"},
+            {"id": "d-bsp", "participant_id": "p-a", "organization_id": ORG_A, "category": "behaviour_support_plan", "title": "BSP"},
+        ],
+    )
+
+
+def _with_in(client):
+    """_FakeTable has no in_(); filter in Python for these tests."""
+    import types
+
+    orig = client.table.side_effect
+
+    def table(name):
+        t = orig(name)
+        if not hasattr(t, "_in_patched"):
+            def in_(self, key, values):
+                self._rows = [r for r in self._rows if r.get(key) in set(values)]
+                return self
+            t.in_ = types.MethodType(in_, t)
+            t._in_patched = True
+        return t
+
+    client.table.side_effect = table
+    return client
+
+
+@pytest.mark.parametrize("granted,expected", [(False, {"d-plan"}), (True, {"d-plan", "d-gp"})])
+def test_documents_by_access(granted, expected):
+    from backend.app.api import office_participants as api
+
+    client, _ = _docs_db()
+    _with_in(client)
+    with _switch(True), patch.object(api, "get_supabase_admin", return_value=client),             patch("backend.app.core.access.has_active_grant", return_value=granted):
+        out = _run(api.office_documents("p-a", PADMIN))
+    assert {d["id"] for d in out["documents"]} == expected
+    assert out["clinical_access"] is granted
+
+
+def test_clinical_document_link_refused_without_the_grant():
+    from backend.app.api import office_participants as api
+
+    client, _ = _docs_db()
+    with _switch(True), patch.object(api, "get_supabase_admin", return_value=client),             patch("backend.app.core.access.has_active_grant", return_value=False):
+        with pytest.raises(HTTPException) as exc:
+            _run(api.office_document_link("p-a", "d-gp", PADMIN))
+        assert exc.value.status_code == 404
+    with _switch(True), patch.object(api, "get_supabase_admin", return_value=client),             patch("backend.app.core.access.has_active_grant", return_value=True):
+        with pytest.raises(HTTPException):
+            _run(api.office_document_link("p-a", "d-bsp", PADMIN))  # never, even with the grant
+
+
+def test_session_notes_need_the_grant_and_hold_back_restrictive_practice():
+    from backend.app.api import office_participants as api
+
+    client, _ = _fake_db(
+        participants=[{"id": "p-a", "organization_id": ORG_A, "full_name": "A"}],
+        sessions=[
+            {"id": "s-1", "patient_id": "p-a", "organization_id": ORG_A, "session_date": "2026-11-30",
+             "notes": "Went to the shops.", "worker_id": "w-1"},
+            {"id": "s-2", "patient_id": "p-a", "organization_id": ORG_A, "session_date": "2026-11-29",
+             "notes": "Secret RP detail", "restrictive_practice_detected": True, "worker_id": "w-1"},
+        ],
+        users=[{"id": "w-1", "organization_id": ORG_A, "full_name": "Wendy"}],
+    )
+    _with_in(client)
+    client.table("sessions").order = lambda *a, **k: client.table("sessions")
+    with _switch(True), patch.object(api, "get_supabase_admin", return_value=client),             patch.object(api, "log_participant_read", new=AsyncMock()):
+        with patch("backend.app.core.access.has_active_grant", return_value=False):
+            with pytest.raises(HTTPException) as exc:
+                _run(api.office_session_notes("p-a", 30, PADMIN))
+            assert exc.value.status_code == 403
+        with patch("backend.app.core.access.has_active_grant", return_value=True):
+            notes = {n["id"]: n for n in _run(api.office_session_notes("p-a", 30, PADMIN))["notes"]}
+    assert notes["s-1"]["note"] == "Went to the shops." and notes["s-1"]["worker_name"] == "Wendy"
+    assert notes["s-2"]["withheld"] is True and "note" not in notes["s-2"]

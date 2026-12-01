@@ -15,6 +15,8 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { useOrgQuery } from "@/hooks/useOrgQuery";
 import { getPracticeAdminSettings, savePracticeAdminSettings } from "@/services/officeService";
+import { createAccessGrant, listAccessGrants, revokeAccessGrant } from "@/services/accessGrantService";
+import { getCoordinatorWorkerStats } from "@/services/coordinatorService";
 
 const TEXT = "var(--cc-text)";
 const MUTED = "var(--cc-muted)";
@@ -76,6 +78,8 @@ export function PracticeCoordinatorCard() {
         )}
       </div>
 
+      {s.can_change && s.enabled && <ClinicalAccess roleName={shownName} />}
+
       {s.can_change && (
         <form
           className="flex flex-wrap items-end gap-2 border-t border-cc-border pt-3"
@@ -100,5 +104,137 @@ export function PracticeCoordinatorCard() {
         </form>
       )}
     </section>
+  );
+}
+
+const PERIODS = [7, 30, 90] as const;
+
+function fmt(value: string) {
+  return new Date(value).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
+}
+
+/** Temporary, read-only clinical access for one practice coordinator: session
+ *  notes and clinical documents. Never restrictive-practice details,
+ *  behaviour support plans or risk assessments. Ends on its own. */
+function ClinicalAccess({ roleName }: { roleName: string }) {
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const people = useOrgQuery(["practice-admin-setting", "people"], {
+    queryFn: () => getCoordinatorWorkerStats().then((list) => list.filter((w) => w.role === "practice_admin")),
+  });
+  const grants = useOrgQuery(["practice-admin-setting", "clinical-grants"], {
+    queryFn: () => listAccessGrants().then((all) => all.filter((g) => g.capability === "clinical_view" && g.status === "active")),
+  });
+  const [personId, setPersonId] = useState("");
+  const [days, setDays] = useState<number>(30);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const refresh = () => qc.invalidateQueries({ predicate: (q) => q.queryKey.includes("practice-admin-setting") || q.queryKey.includes("access-grants") });
+  const nameOf = (id: string) => {
+    const p = (people.data ?? []).find((x) => x.id === id);
+    return p?.full_name || p?.email || "Someone";
+  };
+
+  async function give() {
+    setBusy(true);
+    try {
+      const expires = new Date(Date.now() + days * 86_400_000).toISOString();
+      await createAccessGrant({ granted_to_user_id: personId, capability: "clinical_view", expires_at: expires, reason: reason.trim() || undefined });
+      toast({ title: `${nameOf(personId)} can read clinical records for ${days} days` });
+      setPersonId("");
+      setReason("");
+      await refresh();
+    } catch (err) {
+      toast({ title: "Not given", description: err instanceof Error ? err.message : "Try again.", variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function end(id: string) {
+    setBusy(true);
+    try {
+      await revokeAccessGrant(id);
+      toast({ title: "Clinical access ended" });
+      await refresh();
+    } catch (err) {
+      toast({ title: "Couldn't end it", description: err instanceof Error ? err.message : "Try again.", variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const active = grants.data ?? [];
+  const list = people.data ?? [];
+  return (
+    <div className="space-y-3 border-t border-cc-border pt-3">
+      <div>
+        <p className="text-[13px] font-semibold" style={{ color: TEXT }}>Clinical access</p>
+        <p className="mt-0.5 text-[12px]" style={{ color: MUTED }}>
+          Let a {roleName.toLowerCase()} read session notes and clinical documents for a set time, for example while
+          covering intake. Read only. Behaviour support plans, risk assessments and anything about restrictive practices
+          stay hidden. It ends on its own.
+        </p>
+      </div>
+
+      {active.length > 0 && (
+        <ul className="divide-y divide-cc-border rounded-xl border border-cc-border">
+          {active.map((g) => (
+            <li key={g.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
+              <div className="min-w-0 flex-1 text-[13px]" style={{ color: TEXT }}>
+                <span className="font-semibold">{nameOf(g.granted_to_user_id)}</span>
+                <span style={{ color: MUTED }}> until {fmt(g.expires_at)}{g.reason ? ` · ${g.reason}` : ""}</span>
+              </div>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => void end(g.id)}>End now</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {list.length === 0 ? (
+        <p className="text-[12px]" style={{ color: MUTED }}>No one has this role yet. Invite someone first.</p>
+      ) : (
+        <form
+          className="grid gap-2 sm:grid-cols-[1fr_auto]"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (personId) void give();
+          }}
+        >
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="space-y-1">
+              <Label htmlFor="clinical-person">Who</Label>
+              <select
+                id="clinical-person"
+                className="h-9 w-full rounded-md border border-cc-border bg-transparent px-3 text-sm"
+                value={personId}
+                onChange={(e) => setPersonId(e.target.value)}
+              >
+                <option value="">Choose a person</option>
+                {list.map((p) => <option key={p.id} value={p.id}>{p.full_name || p.email}</option>)}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="clinical-days">For</Label>
+              <select
+                id="clinical-days"
+                className="h-9 w-full rounded-md border border-cc-border bg-transparent px-3 text-sm"
+                value={days}
+                onChange={(e) => setDays(Number(e.target.value))}
+              >
+                {PERIODS.map((d) => <option key={d} value={d}>{d} days</option>)}
+              </select>
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <Label htmlFor="clinical-reason">Why (kept in the audit log)</Label>
+              <Input id="clinical-reason" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Covering intake while Sam is on leave" />
+            </div>
+          </div>
+          <div className="flex items-end">
+            <Button type="submit" disabled={!personId || busy}>Give access</Button>
+          </div>
+        </form>
+      )}
+    </div>
   );
 }

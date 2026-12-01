@@ -536,8 +536,10 @@ export function DelegatedAccessSection() {
     },
   });
 
-  const grants = grantsQuery.data ?? [];
-  const capabilities = capabilitiesQuery.data ?? [];
+  // Clinical access for practice coordinators is given from their own card
+  // (PracticeCoordinatorCard); this section is for coordinators.
+  const grants = (grantsQuery.data ?? []).filter((g) => g.capability !== "clinical_view");
+  const capabilities = (capabilitiesQuery.data ?? []).filter((c) => c.capability !== "clinical_view");
   const coordinators: Coordinator[] = coordinatorsQuery.data ?? [];
 
   const backendLabel = useMemo(() => new Map(capabilities.map((c) => [c.capability, c.label])), [capabilities]);
