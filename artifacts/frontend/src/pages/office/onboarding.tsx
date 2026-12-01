@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { Check, Plus, Search } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrgQuery } from "@/hooks/useOrgQuery";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useToast } from "@/hooks/use-toast";
 import { OfficeLayout, OfficePageTitle } from "@/components/office/OfficeLayout";
+import { Avatar, Chip, Empty, Panel, Rows, daysUntil } from "@/components/office/OfficeKit";
 import {
   createParticipantIntake,
   listParticipantIntakes,
@@ -19,7 +20,7 @@ import {
   type IntakeStatus,
   type ParticipantIntake,
 } from "@/services/participantIntakeService";
-import { fmtDate } from "./format";
+import { dayKey, fmtDate, todayKey } from "./format";
 
 // The stages a practice coordinator moves people through. Activation
 // (making them a participant) is done by a coordinator or the director.
@@ -64,6 +65,11 @@ function IntakePanel({ intake, onDone }: { intake: ParticipantIntake; onDone: ()
     onSuccess: () => { toast({ title: "Moved" }); void invalidate(); onDone(); },
     onError: fail,
   });
+  const advance = useMutation({
+    mutationFn: () => updateParticipantIntake(intake.id, { status: STAGES[STAGES.findIndex((s) => s.status === intake.status) + 1].status }),
+    onSuccess: () => { toast({ title: "Moved to the next stage" }); void invalidate(); onDone(); },
+    onError: fail,
+  });
   const saveNotes = useMutation({
     mutationFn: () => updateParticipantIntake(intake.id, { meet_greet_notes: notes }),
     onSuccess: () => { toast({ title: "Notes saved" }); void invalidate(); },
@@ -71,18 +77,52 @@ function IntakePanel({ intake, onDone }: { intake: ParticipantIntake; onDone: ()
   });
 
   const current = [...STAGES, ...CLOSED].find((s) => s.status === intake.status)?.label ?? intake.status;
+  const stageIndex = STAGES.findIndex((s) => s.status === intake.status);
+  const nextStage = stageIndex >= 0 && stageIndex < STAGES.length - 1 ? STAGES[stageIndex + 1] : null;
   return (
     <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
       <SheetHeader>
-        <SheetTitle>{intake.full_name}</SheetTitle>
+        <SheetTitle className="flex items-center gap-3">
+          <Avatar name={intake.full_name} size={40} />
+          {intake.full_name}
+        </SheetTitle>
         <SheetDescription>{current} · received {fmtDate(intake.created_at)}</SheetDescription>
       </SheetHeader>
       <div className="mt-5 space-y-6">
+        {stageIndex >= 0 && (
+          <ol className="flex items-center gap-1" aria-label="Stages">
+            {STAGES.map((st, idx) => {
+              const done = idx < stageIndex;
+              const here = idx === stageIndex;
+              return (
+                <li key={st.status} className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span
+                    className="h-1.5 rounded-full"
+                    style={{ background: done || here ? "var(--cc-brand-purple)" : "var(--cc-soft)", opacity: done ? 0.45 : 1 }}
+                  />
+                  <span
+                    className="truncate text-[10.5px] font-semibold"
+                    style={{ color: here ? "var(--cc-brand-purple)" : "var(--cc-muted)" }}
+                    aria-current={here ? "step" : undefined}
+                  >
+                    {done && <Check size={10} className="mr-0.5 inline" aria-hidden />}
+                    {st.label}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        {nextStage && (
+          <Button className="w-full" loading={advance.isPending} onClick={() => advance.mutate()}>
+            Move to {nextStage.label}
+          </Button>
+        )}
         <dl className="grid grid-cols-2 gap-3 text-[13px]">
-          <div><dt className="text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: "var(--cc-muted)" }}>Phone</dt><dd>{intake.phone || "—"}</dd></div>
-          <div><dt className="text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: "var(--cc-muted)" }}>Email</dt><dd className="break-words">{intake.email || "—"}</dd></div>
-          <div><dt className="text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: "var(--cc-muted)" }}>NDIS number</dt><dd>{intake.ndis_number || "—"}</dd></div>
-          <div><dt className="text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: "var(--cc-muted)" }}>Hours a week</dt><dd>{intake.service_hours_required ?? "—"}</dd></div>
+          <div><dt className="text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: "var(--cc-muted)" }}>Phone</dt><dd>{intake.phone || <span style={{ color: "var(--cc-muted)" }}>Not given</span>}</dd></div>
+          <div><dt className="text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: "var(--cc-muted)" }}>Email</dt><dd className="break-words">{intake.email || <span style={{ color: "var(--cc-muted)" }}>Not given</span>}</dd></div>
+          <div><dt className="text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: "var(--cc-muted)" }}>NDIS number</dt><dd>{intake.ndis_number || <span style={{ color: "var(--cc-muted)" }}>Not given</span>}</dd></div>
+          <div><dt className="text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: "var(--cc-muted)" }}>Hours a week</dt><dd>{intake.service_hours_required ?? <span style={{ color: "var(--cc-muted)" }}>Not given</span>}</dd></div>
           {intake.next_meeting && (
             <div className="col-span-2"><dt className="text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: "var(--cc-muted)" }}>Meeting</dt><dd>{intake.next_meeting.title}, {fmtDate(intake.next_meeting.event_date)}{intake.next_meeting.start_time ? ` at ${intake.next_meeting.start_time.slice(0, 5)}` : ""}</dd></div>
           )}
@@ -90,7 +130,7 @@ function IntakePanel({ intake, onDone }: { intake: ParticipantIntake; onDone: ()
 
         {intake.status !== "active" && !CLOSED.some((c) => c.status === intake.status) && (
           <section className="space-y-2">
-            <h3 className="text-[13px] font-black">Move to</h3>
+            <h3 className="text-[13px] font-black">{nextStage ? "Or move to another stage" : "Move to"}</h3>
             <select
               id="intake-next"
               aria-label="Next stage"
@@ -184,54 +224,151 @@ function NewEnquiryPanel({ onDone }: { onDone: () => void }) {
   );
 }
 
+const SOURCE_LABEL: Record<string, string> = Object.fromEntries(SOURCES.map((s) => [s.value, s.label]));
+
+function waitingDays(createdAt: string, today: string, tz?: string) {
+  return Math.max(0, -(daysUntil(dayKey(createdAt, tz), today) ?? 0));
+}
+
+function IntakeCard({ intake, today, tz, onOpen }: { intake: ParticipantIntake; today: string; tz?: string; onOpen: () => void }) {
+  const early = intake.status === "enquiry" || intake.status === "screening";
+  const days = waitingDays(intake.created_at, today, tz);
+  const source = SOURCE_LABEL[intake.source] ?? null;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="w-full rounded-xl border px-3 py-2.5 text-left transition-colors hover:border-[var(--cc-brand-purple)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--cc-plum)]"
+      style={{ background: "var(--cc-surface)", borderColor: "var(--cc-border)" }}
+    >
+      <div className="flex items-center gap-2.5">
+        <Avatar name={intake.full_name} size={28} />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[13px] font-semibold">{intake.full_name}</div>
+          <div className="truncate text-[11.5px]" style={{ color: "var(--cc-muted)" }}>
+            {source ? `${source} · ` : ""}
+            {fmtDate(intake.created_at, tz).replace(/ \d{4}$/, "")}
+          </div>
+        </div>
+      </div>
+      {(early || intake.next_meeting) && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {early && <Chip tone={days > 7 ? "amber" : "neutral"}>{days === 0 ? "New today" : `Waiting ${days} day${days === 1 ? "" : "s"}`}</Chip>}
+          {intake.next_meeting && (
+            <Chip tone="purple">
+              Meeting {fmtDate(intake.next_meeting.event_date).replace(/ \d{4}$/, "")}
+            </Chip>
+          )}
+        </div>
+      )}
+    </button>
+  );
+}
+
 export default function OfficeOnboardingPage() {
   const { user } = useAuth();
+  const tz = user?.timezone;
+  const today = todayKey(tz);
   const [, navigate] = useLocation();
   const params = new URLSearchParams(useSearch());
   const openId = params.get("intake");
   const creating = params.get("new") === "1";
+  const [term, setTerm] = useState("");
+  const [showClosed, setShowClosed] = useState(false);
   const intakes = useOrgQuery(["participant-intakes", "office"], { queryFn: listParticipantIntakes });
   const all = intakes.data ?? [];
+  const q = term.trim().toLowerCase();
+  const matches = (i: ParticipantIntake) => !q || [i.full_name, i.phone, i.email, i.ndis_number].some((v) => (v ?? "").toLowerCase().includes(q));
   const selected = all.find((i) => i.id === openId) ?? null;
   const close = () => navigate("/office/onboarding");
+  const open = (id: string) => navigate(`/office/onboarding?intake=${encodeURIComponent(id)}`);
+  const closed = all.filter((i) => CLOSED.some((c) => c.status === i.status) && matches(i));
+  const inProgress = all.filter((i) => STAGES.some((s) => s.status === i.status)).length;
 
   return (
     <OfficeLayout>
       <OfficePageTitle
         title="Onboarding"
-        subtitle="Referrals from first contact to a signed agreement."
+        info="Referrals from first contact to a signed service agreement. Open someone to move them to the next stage. A coordinator or the director makes them an active participant once they've signed."
+        subtitle={intakes.isLoading ? undefined : `${inProgress} in progress`}
         action={<Button onClick={() => navigate("/office/onboarding?new=1")}><Plus /> New enquiry</Button>}
       />
-      {intakes.isError && <p className="mb-3 text-[13px]">The board couldn't be loaded.</p>}
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="relative w-full sm:w-72">
+          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "var(--cc-muted)" }} />
+          <Input id="office-intake-search" aria-label="Search referrals" placeholder="Name, phone or NDIS number" className="pl-9" value={term} onChange={(e) => setTerm(e.target.value)} />
+        </div>
+        {all.some((i) => CLOSED.some((c) => c.status === i.status)) && (
+          <button
+            type="button"
+            aria-pressed={showClosed}
+            onClick={() => setShowClosed((v) => !v)}
+            className="min-h-8 rounded-full px-3 text-[12.5px] font-semibold hover:bg-[var(--cc-soft)]"
+            style={{ color: "var(--cc-muted)" }}
+          >
+            {showClosed ? "Hide" : "Show"} declined and withdrawn
+          </button>
+        )}
+      </div>
+
+      {intakes.isError && <p className="mb-3 text-[13px]">The board couldn't be loaded. Refresh the page to try again.</p>}
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {STAGES.map((stage) => {
-          const items = all.filter((i) => i.status === stage.status);
+          const items = all.filter((i) => i.status === stage.status && matches(i)).sort((a, b) => a.created_at.localeCompare(b.created_at));
           return (
-            <section key={stage.status} className="min-w-0 rounded-2xl border" style={{ background: "var(--cc-surface)", borderColor: "var(--cc-border)" }}>
-              <h2 className="flex items-center justify-between border-b px-3 py-2.5 text-[13px] font-black" style={{ borderColor: "var(--cc-border)" }}>
-                {stage.label}
-                <span className="font-semibold tabular-nums" style={{ color: "var(--cc-muted)" }}>{items.length}</span>
+            <section key={stage.status} className="flex min-w-0 flex-col rounded-2xl p-2" style={{ background: "var(--cc-soft)" }} aria-label={stage.label}>
+              <h2 className="flex items-center justify-between gap-2 px-1.5 pb-2 pt-1 text-[12.5px] font-black">
+                <span className="truncate">{stage.label}</span>
+                <span className="rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums" style={{ background: "var(--cc-surface)", color: "var(--cc-muted)" }}>
+                  {items.length}
+                </span>
               </h2>
-              {intakes.isLoading ? (
-                <p className="px-3 py-3 text-[12px]" style={{ color: "var(--cc-muted)" }}>Loading…</p>
-              ) : items.length === 0 ? (
-                <p className="px-3 py-3 text-[12px]" style={{ color: "var(--cc-muted)" }}>No one here.</p>
-              ) : (
-                <ul className="divide-y" style={{ borderColor: "var(--cc-border)" }}>
-                  {items.map((i) => (
-                    <li key={i.id}>
-                      <button type="button" onClick={() => navigate(`/office/onboarding?intake=${encodeURIComponent(i.id)}`)} className="w-full px-3 py-2.5 text-left hover:bg-black/[0.02]">
-                        <div className="truncate text-[13px] font-semibold">{i.full_name}</div>
-                        <div className="text-[11px]" style={{ color: "var(--cc-muted)" }}>Received {fmtDate(i.created_at, user?.timezone)}</div>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <div className="flex min-h-[120px] flex-1 flex-col gap-1.5">
+                {intakes.isLoading ? (
+                  <div className="h-16 animate-pulse rounded-xl" style={{ background: "var(--cc-surface)" }} />
+                ) : items.length === 0 ? (
+                  <p className="flex flex-1 items-center justify-center rounded-xl border border-dashed px-2 py-4 text-center text-[12px]" style={{ borderColor: "var(--cc-border)", color: "var(--cc-muted)" }}>
+                    {q ? "No match" : "No one at this stage"}
+                  </p>
+                ) : (
+                  items.map((i) => <IntakeCard key={i.id} intake={i} today={today} tz={tz} onOpen={() => open(i.id)} />)
+                )}
+              </div>
             </section>
           );
         })}
       </div>
+
+      {showClosed && (
+        <div className="mt-4">
+          <Panel title="Declined and withdrawn" count={closed.length}>
+            {closed.length === 0 ? (
+              <Empty compact title="No one here" />
+            ) : (
+              <Rows>
+                {closed.map((i) => {
+                  const c = CLOSED.find((x) => x.status === i.status);
+                  const why = c ? (i[c.reason] as string | undefined) : undefined;
+                  return (
+                    <li key={i.id}>
+                      <button type="button" onClick={() => open(i.id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[var(--cc-soft)]">
+                        <Avatar name={i.full_name} size={28} />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-[13px] font-semibold">{i.full_name}</div>
+                          <div className="truncate text-[12px]" style={{ color: "var(--cc-muted)" }}>{why || "No reason recorded"}</div>
+                        </div>
+                        <Chip>{c?.label ?? i.status}</Chip>
+                      </button>
+                    </li>
+                  );
+                })}
+              </Rows>
+            )}
+          </Panel>
+        </div>
+      )}
 
       <Sheet open={!!selected || creating} onOpenChange={(o) => { if (!o) close(); }}>
         {selected && <IntakePanel key={selected.id} intake={selected} onDone={close} />}

@@ -1,7 +1,7 @@
 /** Date and time formatting for the office pages, in the user's office zone. */
 
 export function fmtDate(value?: string | null, tz?: string) {
-  if (!value) return "—";
+  if (!value) return "N/A";
   const d = value.length <= 10 ? new Date(`${value}T12:00:00`) : new Date(value);
   if (Number.isNaN(d.getTime())) return value;
   return d.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric", timeZone: value.length <= 10 ? undefined : tz });

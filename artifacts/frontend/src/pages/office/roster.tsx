@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrgQuery } from "@/hooks/useOrgQuery";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useToast } from "@/hooks/use-toast";
 import { OfficeLayout, OfficePageTitle } from "@/components/office/OfficeLayout";
+import { Avatar, Chip, Empty, FilterChips, Loading } from "@/components/office/OfficeKit";
 import {
   assignShift,
   cancelShift,
@@ -26,10 +27,10 @@ import {
 import { addDays, dayKey, fmtDate, fmtDay, fmtTime, inputDay, inputTime, localIso, todayKey, weekStart } from "./format";
 
 const STATUS_STYLE: Record<string, { label: string; bg: string; fg: string }> = {
-  unassigned: { label: "Needs a worker", bg: "#FFF6E8", fg: "#B45309" },
+  unassigned: { label: "Needs a worker", bg: "var(--cc-amber-tint)", fg: "var(--cc-amber)" },
   cancelled: { label: "Cancelled", bg: "var(--cc-soft)", fg: "var(--cc-muted)" },
-  completed: { label: "Done", bg: "#ECF7EF", fg: "#166534" },
-  in_progress: { label: "On now", bg: "#F0F9FF", fg: "#0369A1" },
+  completed: { label: "Done", bg: "var(--cc-status-success-bg)", fg: "var(--cc-status-success)" },
+  in_progress: { label: "On now", bg: "var(--cc-sky-tint)", fg: "var(--cc-sky)" },
 };
 
 function statusOf(s: OfficeShift) {
@@ -102,7 +103,10 @@ function ShiftPanel({ shift, tz, onDone }: { shift: OfficeShift; tz?: string; on
   return (
     <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
       <SheetHeader>
-        <SheetTitle>{shift.participant_name}</SheetTitle>
+        <SheetTitle className="flex items-center gap-3">
+          <Avatar name={shift.participant_name} size={40} />
+          {shift.participant_name}
+        </SheetTitle>
         <SheetDescription>
           {fmtDay(shift.scheduled_start, tz)}, {fmtTime(shift.scheduled_start, tz)} to {fmtTime(shift.scheduled_end, tz)}
         </SheetDescription>
@@ -110,7 +114,14 @@ function ShiftPanel({ shift, tz, onDone }: { shift: OfficeShift; tz?: string; on
       <div className="mt-5 space-y-6">
         <section>
           <h3 className="mb-2 text-[13px] font-black">Worker</h3>
-          <p className="text-[13px]">{hasWorker(shift) ? shift.worker_name : "No one yet"}</p>
+          {hasWorker(shift) ? (
+            <div className="flex items-center gap-2.5">
+              <Avatar name={shift.worker_name} size={30} />
+              <span className="text-[13px] font-semibold">{shift.worker_name}</span>
+            </div>
+          ) : (
+            <Chip tone="amber">No worker yet</Chip>
+          )}
           {shift.cannot_attend_reason && (
             <p className="mt-1 text-[12px]" style={{ color: "#B45309" }}>They can't make it: {shift.cannot_attend_reason}</p>
           )}
@@ -234,6 +245,43 @@ function NewShiftPanel({ defaultDay, onDone }: { defaultDay: string; onDone: () 
   );
 }
 
+type RosterFilter = "all" | "open";
+
+function ShiftCard({ s, tz, onOpen }: { s: OfficeShift; tz?: string; onOpen: () => void }) {
+  const cancelled = s.status === "cancelled";
+  const open = !cancelled && !hasWorker(s);
+  const st = statusOf(s);
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="w-full rounded-xl border px-2.5 py-2 text-left transition-colors hover:border-[var(--cc-brand-purple)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--cc-plum)]"
+      style={{
+        background: open ? "var(--cc-amber-tint)" : "var(--cc-surface)",
+        borderColor: open ? "transparent" : "var(--cc-border)",
+        opacity: cancelled ? 0.55 : 1,
+      }}
+    >
+      <div className="text-[11.5px] font-semibold tabular-nums" style={{ color: "var(--cc-muted)" }}>
+        {fmtTime(s.scheduled_start, tz)}
+        {s.scheduled_end ? ` to ${fmtTime(s.scheduled_end, tz)}` : ""}
+      </div>
+      <div className={`truncate text-[13px] font-semibold ${cancelled ? "line-through" : ""}`}>{s.participant_name}</div>
+      <div className="truncate text-[12px]" style={{ color: open ? "var(--cc-amber)" : "var(--cc-muted)", fontWeight: open ? 600 : 400 }}>
+        {cancelled ? "Cancelled" : open ? "Needs a worker" : s.worker_name}
+      </div>
+      {st && !open && !cancelled && (
+        <span className="mt-1 inline-block rounded-full px-1.5 py-px text-[10px] font-bold" style={{ background: st.bg, color: st.fg }}>
+          {st.label}
+        </span>
+      )}
+      {s.cannot_attend_reason && !cancelled && (
+        <div className="mt-1 text-[11px] font-semibold" style={{ color: "var(--cc-amber)" }}>Worker can't make it</div>
+      )}
+    </button>
+  );
+}
+
 export default function OfficeRosterPage() {
   const { user } = useAuth();
   const tz = user?.timezone;
@@ -241,87 +289,157 @@ export default function OfficeRosterPage() {
   const params = new URLSearchParams(useSearch());
   const openShift = params.get("shift");
   const creating = params.get("new") === "1";
-  const [week, setWeek] = useState(weekStart(todayKey(tz)));
+  const newDay = params.get("day");
+  const today = todayKey(tz);
+  const [week, setWeek] = useState(weekStart(today));
+  const [filter, setFilter] = useState<RosterFilter>("all");
+  const [showCancelled, setShowCancelled] = useState(false);
   const weekEnd = addDays(week, 6);
   const shifts = useOrgQuery(["office", "shifts", week], { queryFn: () => listShifts(addDays(week, -1), addDays(week, 8)) });
+
+  const inWeek = useMemo(() => {
+    const keys = new Set(Array.from({ length: 7 }, (_, i) => addDays(week, i)));
+    return (shifts.data ?? []).filter((s) => keys.has(dayKey(s.scheduled_start, tz)));
+  }, [shifts.data, week, tz]);
+  const needWorker = inWeek.filter((s) => s.status !== "cancelled" && !hasWorker(s)).length;
+  const cancelledCount = inWeek.filter((s) => s.status === "cancelled").length;
+  const shown = inWeek.filter(
+    (s) => (showCancelled || s.status !== "cancelled") && (filter === "all" || (s.status !== "cancelled" && !hasWorker(s))),
+  );
 
   const days = useMemo(() => {
     const byDay = new Map<string, OfficeShift[]>();
     for (let i = 0; i < 7; i++) byDay.set(addDays(week, i), []);
-    for (const s of shifts.data ?? []) {
-      const k = dayKey(s.scheduled_start, tz);
-      byDay.get(k)?.push(s);
-    }
+    for (const s of shown) byDay.get(dayKey(s.scheduled_start, tz))?.push(s);
     for (const list of byDay.values()) list.sort((a, b) => a.scheduled_start.localeCompare(b.scheduled_start));
     return [...byDay.entries()];
-  }, [shifts.data, week, tz]);
+  }, [shown, week, tz]);
 
   const selected = (shifts.data ?? []).find((s) => s.id === openShift) ?? null;
   const close = () => navigate("/office/roster");
-  const needWorker = days.reduce((n, [, list]) => n + list.filter((s) => s.status !== "cancelled" && !hasWorker(s)).length, 0);
+  const openOne = (id: string) => navigate(`/office/roster?shift=${encodeURIComponent(id)}`);
+  const addOn = (key: string) => navigate(`/office/roster?new=1&day=${key}`);
+  const isThisWeek = week === weekStart(today);
 
   return (
     <OfficeLayout>
       <OfficePageTitle
         title="Roster"
-        subtitle={`${fmtDate(week).replace(/ \d{4}$/, "")} to ${fmtDate(weekEnd)}${needWorker ? ` · ${needWorker} need${needWorker === 1 ? "s" : ""} a worker` : ""}`}
-        action={
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="icon" aria-label="Previous week" onClick={() => setWeek(addDays(week, -7))}><ChevronLeft /></Button>
-            <Button variant="outline" onClick={() => setWeek(weekStart(todayKey(tz)))}>This week</Button>
-            <Button variant="outline" size="icon" aria-label="Next week" onClick={() => setWeek(addDays(week, 7))}><ChevronRight /></Button>
-            <Button onClick={() => navigate("/office/roster?new=1")}><Plus /> New shift</Button>
-          </div>
+        info="Every shift in your organisation, one week at a time. Open a shift to find a worker, move it or cancel it."
+        subtitle={
+          <span className="inline-flex flex-wrap items-center gap-2">
+            {fmtDate(week).replace(/ \d{4}$/, "")} to {fmtDate(weekEnd)}
+            {needWorker > 0 && <Chip tone="amber">{needWorker} need{needWorker === 1 ? "s" : ""} a worker</Chip>}
+          </span>
         }
+        action={<Button onClick={() => navigate("/office/roster?new=1")}><Plus /> New shift</Button>}
       />
 
-      {shifts.isError && <p className="mb-3 text-[13px]">The roster couldn't be loaded.</p>}
-      <div className="space-y-3">
-        {days.map(([key, list]) => (
-          <section key={key} className="rounded-2xl border" style={{ background: "var(--cc-surface)", borderColor: "var(--cc-border)" }}>
-            <h2 className="border-b px-4 py-2.5 text-[13px] font-black" style={{ borderColor: "var(--cc-border)" }}>
-              {fmtDay(`${key}T12:00:00Z`)}
-              {key === todayKey(tz) && <span className="ml-2 text-[11px] font-semibold" style={{ color: "var(--cc-plum)" }}>Today</span>}
-            </h2>
-            {shifts.isLoading ? (
-              <p className="px-4 py-3 text-[13px]" style={{ color: "var(--cc-muted)" }}>Loading…</p>
-            ) : list.length === 0 ? (
-              <p className="px-4 py-3 text-[13px]" style={{ color: "var(--cc-muted)" }}>No shifts.</p>
-            ) : (
-              <ul className="divide-y" style={{ borderColor: "var(--cc-border)" }}>
-                {list.map((s) => {
-                  const st = statusOf(s);
-                  return (
-                    <li key={s.id}>
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/office/roster?shift=${encodeURIComponent(s.id)}`)}
-                        className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-black/[0.02]"
-                        style={{ opacity: s.status === "cancelled" ? 0.6 : 1 }}
-                      >
-                        <span className="w-32 shrink-0 text-[12px] tabular-nums" style={{ color: "var(--cc-muted)" }}>
-                          {fmtTime(s.scheduled_start, tz)} to {fmtTime(s.scheduled_end, tz)}
-                        </span>
-                        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{s.participant_name}</span>
-                        <span className="hidden min-w-0 truncate text-[13px] sm:block sm:w-40" style={{ color: "var(--cc-muted)" }}>
-                          {hasWorker(s) ? s.worker_name : ""}
-                        </span>
-                        {st && (
-                          <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold" style={{ background: st.bg, color: st.fg }}>{st.label}</span>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-        ))}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <FilterChips<RosterFilter>
+            label="Show"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: "all", label: "All shifts", count: inWeek.length - cancelledCount },
+              { value: "open", label: "Needs a worker", count: needWorker },
+            ]}
+          />
+          {cancelledCount > 0 && (
+            <button
+              type="button"
+              aria-pressed={showCancelled}
+              onClick={() => setShowCancelled((v) => !v)}
+              className="min-h-8 rounded-full px-3 text-[12.5px] font-semibold hover:bg-[var(--cc-soft)]"
+              style={{ color: "var(--cc-muted)" }}
+            >
+              {showCancelled ? "Hide" : "Show"} cancelled ({cancelledCount})
+            </button>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5">
+          <Button variant="outline" size="icon" aria-label="Previous week" onClick={() => setWeek(addDays(week, -7))}><ChevronLeft /></Button>
+          <Button variant="outline" disabled={isThisWeek} onClick={() => setWeek(weekStart(today))}>This week</Button>
+          <Button variant="outline" size="icon" aria-label="Next week" onClick={() => setWeek(addDays(week, 7))}><ChevronRight /></Button>
+        </div>
+      </div>
+
+      {shifts.isError && <p className="mb-3 text-[13px]">The roster couldn't be loaded. Refresh the page to try again.</p>}
+
+      {/* Large screens: the week as seven columns. */}
+      <div className="hidden overflow-hidden rounded-2xl border lg:grid lg:grid-cols-7" style={{ background: "var(--cc-surface)", borderColor: "var(--cc-border)" }}>
+        {days.map(([key, list], i) => {
+          const isToday = key === today;
+          const d = new Date(`${key}T12:00:00Z`);
+          return (
+            <section key={key} className={`group flex min-w-0 flex-col ${i > 0 ? "border-l" : ""}`} style={{ borderColor: "var(--cc-border)" }} aria-label={fmtDay(`${key}T12:00:00Z`)}>
+              <header
+                className="flex items-baseline justify-between gap-1 border-b px-3 py-2"
+                style={{ borderColor: "var(--cc-border)", background: isToday ? "var(--cc-brand-purple-soft)" : undefined }}
+              >
+                <span className="text-[11px] font-bold uppercase tracking-[0.1em]" style={{ color: isToday ? "var(--cc-brand-purple)" : "var(--cc-muted)" }}>
+                  {d.toLocaleDateString("en-AU", { weekday: "short", timeZone: "UTC" })}
+                </span>
+                <span className="text-[18px] font-black tabular-nums" style={{ fontFamily: "var(--app-font-display)", color: isToday ? "var(--cc-brand-purple)" : "var(--cc-text)" }}>
+                  {d.getUTCDate()}
+                </span>
+              </header>
+              <div className="flex min-h-[260px] flex-1 flex-col gap-1.5 p-2" style={{ background: key < today ? "var(--cc-bg)" : undefined }}>
+                {shifts.isLoading ? (
+                  <div className="h-14 animate-pulse rounded-xl" style={{ background: "var(--cc-soft)" }} />
+                ) : (
+                  list.map((s) => <ShiftCard key={s.id} s={s} tz={tz} onOpen={() => openOne(s.id)} />)
+                )}
+                {key >= today && !shifts.isLoading && (
+                  <button
+                    type="button"
+                    onClick={() => addOn(key)}
+                    className={`mt-auto flex min-h-8 items-center justify-center gap-1 rounded-xl border border-dashed text-[12px] font-semibold transition-opacity hover:bg-[var(--cc-soft)] ${list.length ? "opacity-0 focus:opacity-100 group-hover:opacity-100" : "opacity-70"}`}
+                    style={{ borderColor: "var(--cc-border)", color: "var(--cc-muted)" }}
+                    aria-label={`Add a shift on ${fmtDay(`${key}T12:00:00Z`)}`}
+                  >
+                    <Plus size={13} /> Add
+                  </button>
+                )}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+
+      {/* Smaller screens: only the days that have shifts. */}
+      <div className="space-y-3 lg:hidden">
+        {shifts.isLoading ? (
+          <Loading text="Loading the week" />
+        ) : days.every(([, list]) => list.length === 0) ? (
+          <div className="rounded-2xl border" style={{ background: "var(--cc-surface)", borderColor: "var(--cc-border)" }}>
+            <Empty
+              icon={CalendarDays}
+              title={filter === "open" ? "Every shift this week has a worker" : "No shifts this week"}
+              action={<Button variant="outline" onClick={() => navigate("/office/roster?new=1")}><Plus /> New shift</Button>}
+            />
+          </div>
+        ) : (
+          days
+            .filter(([, list]) => list.length > 0)
+            .map(([key, list]) => (
+              <section key={key} className="overflow-hidden rounded-2xl border" style={{ background: "var(--cc-surface)", borderColor: "var(--cc-border)" }}>
+                <h2 className="flex items-center gap-2 border-b px-4 py-2.5 text-[13px] font-black" style={{ borderColor: "var(--cc-border)" }}>
+                  {fmtDay(`${key}T12:00:00Z`)}
+                  {key === today && <Chip tone="purple">Today</Chip>}
+                </h2>
+                <div className="space-y-1.5 p-2">
+                  {list.map((s) => <ShiftCard key={s.id} s={s} tz={tz} onOpen={() => openOne(s.id)} />)}
+                </div>
+              </section>
+            ))
+        )}
       </div>
 
       <Sheet open={!!selected || creating} onOpenChange={(o) => { if (!o) close(); }}>
         {selected && <ShiftPanel key={selected.id} shift={selected} tz={tz} onDone={close} />}
-        {creating && <NewShiftPanel defaultDay={todayKey(tz) > week ? todayKey(tz) : week} onDone={close} />}
+        {creating && <NewShiftPanel key={newDay ?? "new"} defaultDay={newDay && newDay >= today ? newDay : today > week ? today : week} onDone={close} />}
       </Sheet>
     </OfficeLayout>
   );

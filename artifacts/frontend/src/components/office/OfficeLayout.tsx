@@ -14,6 +14,7 @@ import { Bell, CalendarDays, ChevronDown, Inbox, LogOut, Moon, Sun, UserPlus, Us
 import { useAuth } from "@/contexts/AuthContext";
 import { useAccessibility } from "@/contexts/AccessibilityContext";
 import { RoleSwitchList } from "@/components/layout/RoleSwitcher";
+import { SectionInfo } from "@/components/ui/section-info";
 import { useOrgQuery } from "@/hooks/useOrgQuery";
 import { apiFetch } from "@/lib/api-fetch";
 import { listInbox } from "@/services/officeService";
@@ -300,25 +301,31 @@ export function OfficePageTitle({
   title,
   subtitle,
   eyebrow,
+  info,
   action,
 }: {
   title: string;
-  subtitle?: string;
+  subtitle?: React.ReactNode;
   eyebrow?: string;
+  /** What the page is for, behind the (i) beside the title. */
+  info?: string;
   action?: React.ReactNode;
 }) {
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
         {eyebrow && (
           <p className="mb-1 text-[11px] font-black uppercase tracking-[0.2em]" style={{ color: "var(--cc-muted)" }}>
             {eyebrow}
           </p>
         )}
-        <h1 className="text-2xl font-black tracking-tight" style={{ fontFamily: "var(--app-font-display)", color: "var(--cc-text)" }}>
-          {title}
-        </h1>
-        {subtitle && <p className="mt-0.5 text-[13px]" style={{ color: "var(--cc-muted)" }}>{subtitle}</p>}
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-black tracking-tight" style={{ fontFamily: "var(--app-font-display)", color: "var(--cc-text)" }}>
+            {title}
+          </h1>
+          {info && <SectionInfo text={info} />}
+        </div>
+        {subtitle && <div className="mt-0.5 text-[13px]" style={{ color: "var(--cc-muted)" }}>{subtitle}</div>}
       </div>
       {action}
     </div>
