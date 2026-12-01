@@ -106,6 +106,8 @@ EXPECTED_WORK_ROUTES = {
     "/api/office/participants/{participant_id}/session-notes",
     "/api/office/due-dates",
     "/api/platform-billing/access",
+    "/api/hub/org",
+    "/api/organization/branding",
     "/api/me/access-grants",
     # Their own inbox
     "/api/worker/notifications",
@@ -808,3 +810,15 @@ def test_session_notes_need_the_grant_and_hold_back_restrictive_practice():
             notes = {n["id"]: n for n in _run(api.office_session_notes("p-a", 30, PADMIN))["notes"]}
     assert notes["s-1"]["note"] == "Went to the shops." and notes["s-1"]["worker_name"] == "Wendy"
     assert notes["s-2"]["withheld"] is True and "note" not in notes["s-2"]
+
+
+def test_practice_coordinator_reads_branding_but_cannot_change_it():
+    from backend.app.api import organization_branding
+
+    with patch.object(organization_branding, "has_active_grant", return_value=False):
+        with pytest.raises(HTTPException) as e:
+            organization_branding._require_md(PADMIN)
+    assert e.value.status_code == 403
+    with _switch(True):
+        assert asyncio.run(security.practice_admin_may_call("/api/organization/branding", PADMIN))
+        assert not asyncio.run(security.practice_admin_may_call("/api/organization/branding/logo", PADMIN))

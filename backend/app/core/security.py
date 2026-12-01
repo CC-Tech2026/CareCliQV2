@@ -75,6 +75,10 @@ PRACTICE_ADMIN_WORK_PATHS = tuple(re.compile(p) for p in (
     # banner) and the caller's own temporary access grants.
     r"^/api/platform-billing/access$",
     r"^/api/me/access-grants$",
+    # The header: the organisation's name, and its logo and display name.
+    # Changing branding (PATCH, /logo) stays with the director.
+    r"^/api/hub/org$",
+    r"^/api/organization/branding$",
     # Their own inbox (notifications.py acts on the caller's own notifications only).
     r"^/api/worker/notifications$",
     r"^/api/worker/notifications/(read-all|push-token)$",

@@ -71,7 +71,7 @@ export default function OfficeTodayPage() {
     <OfficeLayout>
       <OfficePageTitle
         title={`Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}${user?.full_name ? `, ${user.full_name.split(" ")[0]}` : ""}`}
-        subtitle={fmtDay(new Date().toISOString(), tz)}
+        eyebrow={fmtDay(new Date().toISOString(), tz)}
       />
       <div className="grid gap-4 lg:grid-cols-2">
         <Section title="Shifts needing a worker" count={unassigned.length} link={{ href: "/office/roster", label: "Open roster" }}>
