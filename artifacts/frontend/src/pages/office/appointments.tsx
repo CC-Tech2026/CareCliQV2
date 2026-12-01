@@ -467,7 +467,7 @@ function DayGrid({
 
         <div className="sticky left-0 z-10" style={{ background: "var(--cc-surface)", height }}>
           {hours.map((h) => (
-            <div key={h} className="pr-2 text-right text-[11px] tabular-nums" style={{ height: HOUR_PX, color: "var(--cc-muted)", transform: "translateY(-6px)" }}>
+            <div key={h} className="pr-2 text-right text-[11px] tabular-nums" style={{ height: HOUR_PX, color: "var(--cc-muted)", transform: h === DAY_START ? "translateY(3px)" : "translateY(-6px)" }}>
               {h === 12 ? "12 pm" : h > 12 ? `${h - 12} pm` : `${h} am`}
             </div>
           ))}
@@ -511,15 +511,18 @@ function DayGrid({
                     key={a.id}
                     type="button"
                     onClick={() => onOpen(a.id)}
-                    className="absolute left-1 right-1 z-[1] overflow-hidden rounded-lg px-2 py-1 text-left text-[11.5px] leading-tight transition-shadow hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--cc-plum)]"
+                    className="absolute left-1 right-1 z-[1] overflow-hidden rounded-lg text-left text-[11.5px] leading-tight transition-shadow hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--cc-plum)]"
                     style={{
                       top: Math.max(0, top),
                       height: h,
-                      background: cancelled ? "var(--cc-soft)" : t.bg,
+                      // The tints are see-through; a solid card under them keeps the hour lines out.
+                      background: "var(--cc-surface)",
                       color: cancelled ? "var(--cc-muted)" : t.fg,
                       border: a.status === "did_not_attend" ? "1.5px solid var(--cc-status-danger)" : "1px solid transparent",
                     }}
                   >
+                    <span aria-hidden className="absolute inset-0" style={{ background: cancelled ? "var(--cc-soft)" : t.bg }} />
+                    <span className="relative block px-2 py-1">
                     <div className={`truncate text-[12px] font-bold ${cancelled ? "line-through" : ""}`}>{a.client_display_name}</div>
                     <div className="truncate">
                       {fmtTime(a.starts_at, tz)} · {SERVICE_LABEL[a.service_type]}
@@ -530,6 +533,7 @@ function DayGrid({
                         {a.status !== "booked" ? ` · ${STATUS_LABEL[a.status]}` : ""}
                       </div>
                     )}
+                    </span>
                   </button>
                 );
               })}

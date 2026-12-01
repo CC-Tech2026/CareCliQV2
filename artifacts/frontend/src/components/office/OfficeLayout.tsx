@@ -9,7 +9,6 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { useTheme } from "next-themes";
 import { Bell, CalendarClock, CalendarDays, ChevronDown, Inbox, LogOut, Moon, Sun, UserPlus, UserRound } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAccessibility } from "@/contexts/AccessibilityContext";
@@ -78,7 +77,6 @@ export function OfficeLayout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
   const [location] = useLocation();
   const { setThemeMode } = useAccessibility();
-  const { resolvedTheme } = useTheme();
   const enabled = user?.practice_admin_enabled === true;
   const unread = useInboxUnread();
   const roleName = user?.role_label || DEFAULT_ROLE_NAME;
@@ -88,7 +86,17 @@ export function OfficeLayout({ children }: { children: React.ReactNode }) {
   const [logoFailed, setLogoFailed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  const isDark = resolvedTheme === "dark";
+  // The <html> "dark" class is what paints the page, so the switch follows
+  // it (also catches a change made in Settings), as HubLayout does.
+  const [isDark, setIsDark] = useState(() => typeof document !== "undefined" && document.documentElement.classList.contains("dark"));
+  useEffect(() => {
+    const root = document.documentElement;
+    const sync = () => setIsDark(root.classList.contains("dark"));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return;
