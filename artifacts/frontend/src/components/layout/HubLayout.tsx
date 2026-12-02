@@ -19,6 +19,7 @@ import {
   Settings,
   LogOut,
   LayoutDashboard,
+  CalendarClock,
   CalendarDays,
   Users,
   UserPlus,
@@ -132,6 +133,8 @@ const MD_NAV_GROUPS: readonly { label: string; items: readonly NavItem[] }[] = [
         ],
         match: ["/coordinator/monitor"],
       },
+      // Clients seeing a practitioner (sessions, assessments, supervision).
+      { href: "/appointments", label: "Appointments", icon: CalendarClock },
       {
         href: "/onboard-participant/active",
         label: "Participants",

@@ -4,7 +4,7 @@ import { PageErrorBoundary } from "@/components/ErrorBoundary";
 import { useState, useEffect, useMemo } from "react";
 import {
   Menu, X, ChevronLeft, ChevronRight, ArrowLeft, PanelLeftClose, PanelLeftOpen,
-  LayoutDashboard, Users, UserRound, CalendarDays, Clock,
+  LayoutDashboard, Users, UserRound, CalendarClock, CalendarDays, Clock,
   ShieldCheck, Settings, AlertTriangle, FileBarChart2,
   CreditCard, LogOut, BadgeCheck, Wrench, Target, ClipboardList,
   BarChart2, BarChart3, UserCheck, DollarSign, GraduationCap, LockKeyhole, Radio, Activity,
@@ -143,6 +143,7 @@ const SECTIONED_NAV: Record<NavRole, NavSection[]> = {
       items: [
         { href: "/patients",              label: "Participants",       icon: UserRound    },
         { href: "/team",                  label: "Workers",               icon: Users        },
+        { href: "/appointments",          label: "Appointments",       icon: CalendarClock },
         { href: "/coordinator/rostering", label: "Schedule",           icon: CalendarDays },
         { href: "/compliance",            label: "Quality & Compliance", icon: ShieldCheck  },
         { href: "/incidents",             label: "Incident Management",  icon: AlertTriangle },
@@ -223,7 +224,7 @@ const GRANT_NAV_ITEMS: Record<string, NavItem> = {
 const ROLE_BOTTOM_NAV: Record<NavRole, NavItem[]> = {
   support_coordinator: [
     { href: "/dashboard",             label: "Home",       icon: LayoutDashboard },
-    { href: "/patients",              label: "Participants", icon: UserRound      },
+    { href: "/appointments",          label: "Appointments", icon: CalendarClock  },
     { href: "/coordinator/rostering", label: "Schedule",   icon: CalendarDays    },
     { href: "/compliance",            label: "Quality",    icon: ShieldCheck     },
     { href: "/billing",               label: "Invoices",   icon: CreditCard      },

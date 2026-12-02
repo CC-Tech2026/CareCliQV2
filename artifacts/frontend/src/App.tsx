@@ -139,6 +139,7 @@ import OfficeTodayPage from "@/pages/office/today";
 import OfficeParticipantsPage from "@/pages/office/participants";
 import OfficeRosterPage from "@/pages/office/roster";
 import OfficeAppointmentsPage from "@/pages/office/appointments";
+import StaffAppointmentsPage from "@/pages/appointments";
 import OfficeOnboardingPage from "@/pages/office/onboarding";
 import OfficeInboxPage from "@/pages/office/inbox";
 import { OfflineSyncProvider } from "@/contexts/OfflineSyncContext";
@@ -807,6 +808,12 @@ function Router() {
       <Route path="/coordinator/rostering">
         <ProtectedRoute allowedRoles={[...COORDINATOR_ROLES, ...MD_ROLES]}>
           <RoleAwareShell><CoordinatorRosteringPage /></RoleAwareShell>
+        </ProtectedRoute>
+      </Route>
+
+      <Route path="/appointments">
+        <ProtectedRoute allowedRoles={[...COORDINATOR_ROLES, ...MD_ROLES]}>
+          <RoleAwareShell><StaffAppointmentsPage /></RoleAwareShell>
         </ProtectedRoute>
       </Route>
 

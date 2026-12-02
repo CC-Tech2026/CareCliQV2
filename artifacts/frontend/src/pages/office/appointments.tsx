@@ -628,7 +628,7 @@ function PeoplePicker({ practitioners, hidden, onChange }: { practitioners: Prac
           style={{ borderColor: "var(--cc-border)", background: "var(--cc-surface)" }}
         >
           <Users size={14} aria-hidden />
-          {shownCount === practitioners.length ? "Everyone" : `${shownCount} of ${practitioners.length} people`}
+          {shownCount === practitioners.length ? "All practitioners" : `${shownCount} of ${practitioners.length} practitioners`}
           <ChevronDown size={13} aria-hidden />
         </button>
       </PopoverTrigger>
@@ -636,7 +636,7 @@ function PeoplePicker({ practitioners, hidden, onChange }: { practitioners: Prac
         <div className="mb-1 flex items-center justify-between px-1.5">
           <span className="text-[11px] font-black uppercase tracking-[0.12em]" style={{ color: "var(--cc-muted)" }}>Show on the calendar</span>
           <button type="button" className="text-[12px] font-semibold hover:underline" style={{ color: "var(--cc-plum)" }} onClick={() => onChange([])}>
-            Everyone
+            Show all
           </button>
         </div>
         <ul className="max-h-72 overflow-y-auto">
@@ -672,7 +672,14 @@ function PeoplePicker({ practitioners, hidden, onChange }: { practitioners: Prac
 
 type View = "day" | "week";
 
-export default function OfficeAppointmentsPage() {
+type Scope = "mine" | "all";
+
+/**
+ * The calendar itself, without a page shell, so the office, practitioners
+ * and the director share one page. `personal` opens on the signed-in
+ * practitioner's own appointments, with Everyone one click away.
+ */
+export function AppointmentsWorkspace({ basePath, personal = false }: { basePath: string; personal?: boolean }) {
   const { user } = useAuth();
   const tz = user?.timezone;
   const today = todayKey(tz);
@@ -693,30 +700,39 @@ export default function OfficeAppointmentsPage() {
   const appts = useOrgQuery(["appointments", rangeStart, rangeEnd], { queryFn: () => listAppointments(addDays(rangeStart, -1), addDays(rangeEnd, 1)) });
   const practitioners = setup.data?.practitioners ?? [];
   const [hidden, setHidden] = useHiddenPractitioners(user?.organizationId);
-  const visible = practitioners.filter((p) => !hidden.includes(p.id));
+  const me = practitioners.find((p) => p.id === user?.id) ?? null;
+  const [scopeChoice, setScopeChoice] = useState<Scope | null>(null);
+  const scope: Scope = me ? scopeChoice ?? (personal ? "mine" : "all") : "all";
+  const visible = scope === "mine" && me ? [me] : practitioners.filter((p) => !hidden.includes(p.id));
+  const visibleIds = new Set(visible.map((p) => p.id));
 
   const inRange = useMemo(
     () => (appts.data ?? []).filter((a) => { const k = dayKey(a.starts_at, tz); return k >= rangeStart && k < rangeEnd; }),
     [appts.data, rangeStart, rangeEnd, tz],
   );
-  const shown = showCancelled ? inRange : inRange.filter((a) => a.status !== "cancelled");
-  const cancelledCount = inRange.length - inRange.filter((a) => a.status !== "cancelled").length;
+  const mineOrPicked = inRange.filter((a) => visibleIds.has(a.practitioner_id));
+  const shown = showCancelled ? mineOrPicked : mineOrPicked.filter((a) => a.status !== "cancelled");
+  const cancelledCount = mineOrPicked.filter((a) => a.status === "cancelled").length;
   const selected = (appts.data ?? []).find((a) => a.id === openId) ?? null;
-  const close = () => navigate("/office/appointments");
-  const open = (id: string) => navigate(`/office/appointments?appointment=${encodeURIComponent(id)}`);
+  const close = () => navigate(basePath);
+  const open = (id: string) => navigate(`${basePath}?appointment=${encodeURIComponent(id)}`);
   const startBooking = (d: { day: string; time?: string; practitionerId?: string }) => {
     setBookDefaults(d);
-    navigate("/office/appointments?book=1");
+    navigate(`${basePath}?book=1`);
   };
   const step = (n: number) => setDay(addDays(day, view === "day" ? n : n * 7));
   const isCurrent = view === "day" ? day === today : week === weekStart(today);
   const heading = view === "day" ? fmtDay(`${day}T12:00:00Z`) : `${fmtDate(week).replace(/ \d{4}$/, "")} to ${fmtDate(addDays(week, 6))}`;
 
   return (
-    <OfficeLayout>
+    <>
       <OfficePageTitle
-        title="Appointments"
-        info="Clients seeing a practitioner: sessions, assessments, supervision. Click an empty time in a practitioner's column to book with them then. Colours show who pays."
+        title={scope === "mine" ? "My appointments" : "Appointments"}
+        info={
+          scope === "mine"
+            ? "Who you're seeing and when, as booked by the office or by you. Open one to mark it attended or did not attend. Switch to Everyone for the whole practice."
+            : "Clients seeing a practitioner: sessions, assessments, supervision. Click an empty time in a practitioner's column to book with them then. Colours show who pays."
+        }
         subtitle={
           <span className="inline-flex flex-wrap items-center gap-2">
             {heading}
@@ -729,7 +745,16 @@ export default function OfficeAppointmentsPage() {
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <FilterChips<View> label="View" value={view} onChange={setView} options={[{ value: "day", label: "Day" }, { value: "week", label: "Week" }]} />
-          {practitioners.length > 1 && <PeoplePicker practitioners={practitioners} hidden={hidden} onChange={setHidden} />}
+          {me && <span aria-hidden className="mx-0.5 h-5 w-px" style={{ background: "var(--cc-border)" }} />}
+          {me && (
+            <FilterChips<Scope>
+              label="Whose appointments"
+              value={scope}
+              onChange={setScopeChoice}
+              options={[{ value: "mine", label: "Mine" }, { value: "all", label: "Everyone" }]}
+            />
+          )}
+          {scope === "all" && practitioners.length > 1 && <PeoplePicker practitioners={practitioners} hidden={hidden} onChange={setHidden} />}
           {cancelledCount > 0 && (
             <button type="button" aria-pressed={showCancelled} onClick={() => setShowCancelled((v) => !v)} className="min-h-8 rounded-full px-3 text-[12.5px] font-semibold hover:bg-[var(--cc-soft)]" style={{ color: "var(--cc-muted)" }}>
               {showCancelled ? "Hide" : "Show"} cancelled ({cancelledCount})
@@ -766,7 +791,7 @@ export default function OfficeAppointmentsPage() {
         </div>
       ) : visible.length === 0 ? (
         <div className="rounded-2xl border" style={{ background: "var(--cc-surface)", borderColor: "var(--cc-border)" }}>
-          <Empty icon={Users} title="Everyone is hidden" text="Choose people to show from the People list above." action={<Button variant="outline" onClick={() => setHidden([])}>Show everyone</Button>} />
+          <Empty icon={Users} title="Everyone is hidden" text="Choose who to show from the practitioners list above." action={<Button variant="outline" onClick={() => setHidden([])}>Show everyone</Button>} />
         </div>
       ) : appts.isError ? (
         <Empty title="Appointments couldn't be loaded" text="Refresh the page to try again." />
@@ -774,28 +799,41 @@ export default function OfficeAppointmentsPage() {
         <DayGrid
           day={day}
           practitioners={visible}
-          appointments={shown.filter((a) => !hidden.includes(a.practitioner_id))}
+          appointments={shown}
           tz={tz}
           onOpen={open}
           canBook={day >= today}
           onBook={(practitionerId, time) => startBooking({ day, time, practitionerId })}
         />
       ) : (
-        <WeekList week={week} appointments={shown.filter((a) => !hidden.includes(a.practitioner_id))} tz={tz} onOpen={open} today={today} />
+        <WeekList week={week} appointments={shown} tz={tz} onOpen={open} today={today} />
       )}
 
       {!setup.isLoading && practitioners.length > 0 && view === "day" && shown.length === 0 && !appts.isLoading && (
         <p className="mt-3 flex items-center gap-2 text-[12.5px]" style={{ color: "var(--cc-muted)" }}>
-          <CalendarDays size={14} /> Nothing booked {day === today ? "today" : "this day"}. Click a time in someone's column to book.
+          <CalendarDays size={14} /> Nothing booked {day === today ? "today" : "this day"}. Click a time in {scope === "mine" ? "your" : "someone's"} column to book.
         </p>
       )}
 
       <Sheet open={!!selected || booking} onOpenChange={(o) => { if (!o) close(); }}>
         {selected && <AppointmentPanel key={selected.id} appt={selected} practitioners={practitioners} tz={tz} onDone={close} />}
         {booking && !selected && (
-          <BookPanel key={`${bookDefaults.day}-${bookDefaults.time}-${bookDefaults.practitionerId}`} practitioners={practitioners} defaults={bookDefaults} onDone={close} />
+          <BookPanel
+            key={`${bookDefaults.day}-${bookDefaults.time}-${bookDefaults.practitionerId}`}
+            practitioners={practitioners}
+            defaults={{ ...bookDefaults, practitionerId: bookDefaults.practitionerId ?? (scope === "mine" ? me?.id : undefined) }}
+            onDone={close}
+          />
         )}
       </Sheet>
+    </>
+  );
+}
+
+export default function OfficeAppointmentsPage() {
+  return (
+    <OfficeLayout>
+      <AppointmentsWorkspace basePath="/office/appointments" />
     </OfficeLayout>
   );
 }
