@@ -664,12 +664,12 @@ export function IntegrationsSection({ onSuggest }: { onSuggest?: () => void } = 
   }
 
   return (
-    <div className="space-y-5">
-      <div className="border-b border-cc-border pb-4">
-        <h2 className="text-[22px] font-semibold tracking-tight" style={{ color: TEXT, fontFamily: "var(--app-font-display)" }}>
+    <div className="space-y-4">
+      <div className="pb-1">
+        <h2 className="text-lg font-semibold tracking-tight" style={{ color: TEXT, fontFamily: "var(--app-font-display)" }}>
           Integrations
         </h2>
-        <p className="mt-1 max-w-2xl text-sm leading-relaxed" style={{ color: MUTED }}>
+        <p className="mt-1 max-w-2xl text-sm leading-6" style={{ color: MUTED }}>
           Connect CareCliQ to the other systems your organisation uses, so the same work isn't entered twice.
         </p>
       </div>

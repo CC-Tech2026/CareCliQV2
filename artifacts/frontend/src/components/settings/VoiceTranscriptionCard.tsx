@@ -8,7 +8,7 @@
  */
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, Mic } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
@@ -16,6 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useOrgQuery } from "@/hooks/useOrgQuery";
 import { formatAppDate } from "@/lib/datetime";
 import { jsonFetch } from "@/services/http";
+import { SettingsCard } from "@/components/settings/SettingsKit";
 
 export type VoiceSetting = {
   enabled: boolean;
@@ -80,30 +81,23 @@ export function VoiceTranscriptionCard() {
         : "Off. Workers and coordinators type their notes.";
 
   return (
-    <section className="space-y-3 rounded-2xl border border-cc-border bg-cc-surface p-5" aria-label="Voice recording">
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex min-w-0 gap-3">
-          <Mic size={18} className="mt-0.5 shrink-0" style={{ color: MUTED }} aria-hidden />
-          <div className="min-w-0">
-            <p className="text-sm font-semibold" style={{ color: TEXT }}>Voice recording and transcription</p>
-            <p className="mt-0.5 text-[13px]" style={{ color: MUTED }}>
-              Voice notes in the worker app, and recording plan meetings and meet and greets, turned into text.
-            </p>
-            <p className="mt-1.5 text-[13px] font-medium" style={{ color: TEXT }} role="status">{status}</p>
-          </div>
-        </div>
-        {s.can_change && !fixed && (
-          <Switch
-            aria-label="Voice recording and transcription"
-            checked={s.chosen || confirming}
-            disabled={busy}
-            onCheckedChange={(on) => (on ? setConfirming(true) : confirming ? setConfirming(false) : void save(false))}
-          />
-        )}
-      </div>
+    <section aria-label="Voice recording">
+    <SettingsCard
+      title="Voice recording and transcription"
+      description="Voice notes in the worker app, and recordings of plan meetings and meet and greets, turned into text."
+      action={s.can_change && !fixed ? (
+        <Switch
+          aria-label="Voice recording and transcription"
+          checked={s.chosen || confirming}
+          disabled={busy}
+          onCheckedChange={(on) => (on ? setConfirming(true) : confirming ? setConfirming(false) : void save(false))}
+        />
+      ) : undefined}
+    >
+      <p className="text-[13px] font-medium" style={{ color: TEXT }} role="status">{status}</p>
 
       {confirming && (
-        <div className="space-y-3 border-t border-cc-border pt-3">
+        <div className="mt-4 space-y-3 border-t border-cc-border pt-4">
           <p className="text-[13px]" style={{ color: TEXT }}>{s.terms}</p>
           <label className="flex items-start gap-2.5 text-[13px]" style={{ color: TEXT }}>
             <Checkbox checked={agreed} onCheckedChange={(v) => setAgreed(v === true)} aria-label="I agree" className="mt-0.5" />
@@ -111,7 +105,7 @@ export function VoiceTranscriptionCard() {
           </label>
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button variant="ghost" onClick={() => { setConfirming(false); setAgreed(false); }} disabled={busy}>Cancel</Button>
-            <Button onClick={() => void save(true)} disabled={!agreed || busy} className="gap-1.5" style={{ background: "var(--cc-cta)", color: "#fff" }}>
+            <Button onClick={() => void save(true)} disabled={!agreed || busy}>
               {busy && <Loader2 className="h-4 w-4 animate-spin" />} Switch voice recording on
             </Button>
           </div>
@@ -119,8 +113,9 @@ export function VoiceTranscriptionCard() {
       )}
 
       {!s.can_change && !fixed && !s.enabled && (
-        <p className="text-xs" style={{ color: MUTED }}>Your managing director can switch it on here.</p>
+        <p className="mt-1 text-xs" style={{ color: MUTED }}>Your managing director can switch it on here.</p>
       )}
+    </SettingsCard>
     </section>
   );
 }

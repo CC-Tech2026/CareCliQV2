@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { CreditCard, ChevronDown, Download, Loader2, Shield } from "lucide-react";
+import { CreditCard, ChevronDown, Download, Loader2 } from "lucide-react";
+import { SettingsCard, SettingsRow } from "@/components/settings/SettingsKit";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAccessibility } from "@/contexts/AccessibilityContext";
-import { BORDER, CORAL, PLUM } from "@/lib/shift-utils";
+import { CORAL } from "@/lib/shift-utils";
 import {
   getPrivacyOverview,
   listPrivacyPolicyVersions,
@@ -104,7 +105,7 @@ export default function WorkerPrivacy({ showHeader = true, onManageSubscription 
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4  pb-10">
+    <div className={showHeader ? "mx-auto max-w-3xl space-y-4 pb-10" : "space-y-4"}>
       {showHeader && (
         <div>
           <p className="sr-only" style={{ color: CORAL }}>
@@ -119,43 +120,31 @@ export default function WorkerPrivacy({ showHeader = true, onManageSubscription 
         </div>
       )}
 
-      <section className="rounded-[1.5rem] border bg-card p-6 shadow-sm" style={{ borderColor: BORDER }}>
-        <h2 className="mb-4 flex items-center gap-2 text-lg font-bold text-cc-text">
-          <Shield className="h-5 w-5 text-cc-plum" /> {translate("privacy.dataHeld")}
-        </h2>
-        <div className="divide-y divide-cc-border overflow-hidden rounded-2xl border border-cc-border bg-cc-surface">
-          {(overview?.data_categories ?? []).map((cat) => (
-            <div key={cat.id} className="px-4 py-3" style={{ borderColor: BORDER }}>
-              <p className="font-bold text-cc-text">{cat.title}</p>
-              <p className="mt-1 text-sm text-cc-muted">{cat.description}</p>
-              <p className="mt-2 text-xs font-semibold text-cc-plum">
-                {translate("privacy.retention")} {cat.retention}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
+      <SettingsCard title={translate("privacy.dataHeld")} flush>
+        {(overview?.data_categories ?? []).map((cat) => (
+          <div key={cat.id} className="px-5 py-3.5">
+            <p className="text-sm font-medium text-cc-text">{cat.title}</p>
+            <p className="mt-0.5 text-[13px] leading-5 text-cc-muted">{cat.description}</p>
+            <p className="mt-1 text-xs text-cc-muted">
+              {translate("privacy.retention")} <span className="font-medium text-cc-text">{cat.retention}</span>
+            </p>
+          </div>
+        ))}
+      </SettingsCard>
 
-      <section className="rounded-[1.5rem] border bg-card p-6 shadow-sm" style={{ borderColor: BORDER }}>
-        <h2 className="mb-2 text-lg font-bold text-cc-text">{translate("privacy.downloadData")}</h2>
-        <p className="mb-4 text-sm text-cc-muted">
-          {translate("privacy.downloadHint")}
-        </p>
-        <Button
-          type="button"
-          className="rounded-xl gap-2"
-          style={{ background: "var(--cc-cta)" }}
-          disabled={exportBusy}
-          onClick={() => void handleExport()}
-        >
-          {exportBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-          {translate("privacy.downloadMyData")}
-        </Button>
-      </section>
+      <SettingsCard
+        title={translate("privacy.downloadData")}
+        description={translate("privacy.downloadHint")}
+        footer={
+          <Button type="button" disabled={exportBusy} onClick={() => void handleExport()}>
+            {exportBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            {translate("privacy.downloadMyData")}
+          </Button>
+        }
+      />
 
-      <section className="rounded-[1.5rem] border bg-card p-6 shadow-sm" style={{ borderColor: BORDER }}>
-        <h2 className="mb-2 text-lg font-bold text-cc-text">{translate("privacy.policy")}</h2>
-        <p className="text-sm leading-relaxed text-cc-text">
+      <SettingsCard title={translate("privacy.policy")}>
+        <p className="text-sm leading-6 text-cc-text">
           {overview?.privacy_policy.summary_text}
         </p>
         {overview?.privacy_policy.published_at && (
@@ -168,13 +157,14 @@ export default function WorkerPrivacy({ showHeader = true, onManageSubscription 
         )}
         <button
           type="button"
-          className="mt-3 flex items-center gap-1 text-sm font-bold text-cc-plum"
+          aria-expanded={policyOpen}
+          className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-cc-plum"
           onClick={() => setPolicyOpen(!policyOpen)}
         >
-          {translate("privacy.versionHistory")} <ChevronDown className={policyOpen ? "rotate-180" : ""} size={16} />
+          {translate("privacy.versionHistory")} <ChevronDown className={policyOpen ? "rotate-180 transition-transform" : "transition-transform"} size={16} />
         </button>
         {policyOpen && (
-          <ul className="mt-2 space-y-1 text-sm text-cc-muted">
+          <ul className="mt-2 space-y-1 text-[13px] text-cc-muted">
             {versions.map((v) => (
               <li key={v.version}>
                 {translateParams("privacy.versionEntry", {
@@ -186,45 +176,38 @@ export default function WorkerPrivacy({ showHeader = true, onManageSubscription 
             ))}
           </ul>
         )}
-      </section>
+      </SettingsCard>
 
-      <section className="rounded-[1.5rem] border bg-card p-6 shadow-sm" style={{ borderColor: BORDER }}>
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <h2 className="text-lg font-bold text-cc-text">{translate("privacy.analyticsOptOut")}</h2>
-            <p className="text-sm text-cc-muted">{translate("privacy.analyticsOptOutHint")}</p>
-          </div>
-          <Switch
-            checked={overview?.analytics_opt_out ?? false}
-            disabled={analyticsBusy}
-            onCheckedChange={(v) => void handleAnalyticsToggle(v)}
-          />
-        </div>
-      </section>
+      <SettingsCard flush>
+        <SettingsRow
+          title={translate("privacy.analyticsOptOut")}
+          description={translate("privacy.analyticsOptOutHint")}
+          control={
+            <Switch
+              aria-label={translate("privacy.analyticsOptOut")}
+              checked={overview?.analytics_opt_out ?? false}
+              disabled={analyticsBusy}
+              onCheckedChange={(v) => void handleAnalyticsToggle(v)}
+            />
+          }
+        />
+      </SettingsCard>
 
       {isMD ? (
-        <section className="rounded-[1.5rem] border p-6 shadow-sm" style={{ borderColor: BORDER }}>
-          <h2 className="mb-2 flex items-center gap-2 text-lg font-bold text-cc-text">
-            <CreditCard className="h-5 w-5 text-cc-plum" /> {translate("privacy.mdUnsubscribeTitle")}
-          </h2>
-          <p className="mb-4 text-sm text-cc-muted">
-            {translate("privacy.mdUnsubscribeHint")}
-          </p>
-          {onManageSubscription && (
-            <Button type="button" variant="outline" className="rounded-xl" onClick={onManageSubscription}>
-              {translate("privacy.manageSubscription")}
+        <SettingsCard
+          title={translate("privacy.mdUnsubscribeTitle")}
+          description={translate("privacy.mdUnsubscribeHint")}
+          footer={onManageSubscription ? (
+            <Button type="button" variant="outline" onClick={onManageSubscription}>
+              <CreditCard className="h-4 w-4" /> {translate("privacy.manageSubscription")}
             </Button>
-          )}
-        </section>
+          ) : undefined}
+        />
       ) : (
-        <section className="rounded-[1.5rem] border p-6 shadow-sm" style={{ borderColor: BORDER }}>
-          <h2 className="mb-2 flex items-center gap-2 text-lg font-bold text-cc-text">
-            <Shield className="h-5 w-5 text-cc-plum" /> {translate("privacy.staffDeletionTitle")}
-          </h2>
-          <p className="text-sm text-cc-muted">
-            {translate("privacy.staffDeletionHint")}
-          </p>
-        </section>
+        <SettingsCard
+          title={translate("privacy.staffDeletionTitle")}
+          description={translate("privacy.staffDeletionHint")}
+        />
       )}
     </div>
   );

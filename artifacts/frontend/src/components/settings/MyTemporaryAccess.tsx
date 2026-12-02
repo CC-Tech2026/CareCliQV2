@@ -1,6 +1,7 @@
 import { Link } from "wouter";
 import { ChevronRight } from "lucide-react";
 import { useMyAccessGrants } from "@/hooks/useMyAccessGrants";
+import { SettingsSection } from "@/components/settings/SettingsKit";
 import { CAPABILITY_INFO, capabilityName, formatWhen, timeLeft } from "@/lib/access-capabilities";
 
 /**
@@ -14,28 +15,24 @@ export function MyTemporaryAccess() {
   const { grants, isLoading } = useMyAccessGrants();
 
   return (
-    <section className="min-w-0 space-y-5" aria-labelledby="my-temporary-access-heading">
-      <header className="max-w-2xl">
-        <h2 id="my-temporary-access-heading" className="text-2xl font-semibold tracking-tight text-cc-text">
-          Your temporary access
-        </h2>
-        <p className="mt-1 text-sm leading-6 text-cc-muted">
-          Your director has let you do these things for a set time. Each one switches off on its own when it ends.
-        </p>
-      </header>
+    <SettingsSection
+      labelledBy="my-temporary-access-heading"
+      title="Your temporary access"
+      description="Your director has let you do these things for a set time. Each one switches off on its own when it ends."
+    >
 
       {isLoading ? (
-        <div role="status" aria-label="Loading" className="h-24 animate-pulse rounded-2xl bg-cc-soft" />
+        <div role="status" aria-label="Loading" className="h-24 animate-pulse rounded-xl bg-cc-soft" />
       ) : grants.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-cc-border px-5 py-6 text-sm text-cc-muted">
+        <p className="rounded-xl border border-dashed border-cc-border px-5 py-6 text-sm text-cc-muted">
           You don't have any temporary access right now.
         </p>
       ) : (
-        <ul className="divide-y divide-cc-border overflow-hidden rounded-2xl border border-cc-border bg-cc-surface">
+        <ul className="divide-y divide-cc-border overflow-hidden rounded-xl border border-cc-border bg-cc-surface">
           {grants.map((g) => {
             const info = CAPABILITY_INFO[g.capability];
             return (
-              <li key={g.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 sm:px-5">
+              <li key={g.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-cc-text">{capabilityName(g.capability)}</p>
                   {info && <p className="mt-0.5 text-sm text-cc-muted">{info.does}</p>}
@@ -58,6 +55,6 @@ export function MyTemporaryAccess() {
           })}
         </ul>
       )}
-    </section>
+    </SettingsSection>
   );
 }

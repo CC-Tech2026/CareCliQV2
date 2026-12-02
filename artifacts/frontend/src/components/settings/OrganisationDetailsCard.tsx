@@ -4,11 +4,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AddressAutocomplete } from "@/components/ui/address-autocomplete";
-import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { useOrgQuery } from "@/hooks/useOrgQuery";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiFetch } from "@/lib/api-fetch";
+import { SettingsCard, SettingsField, SettingsLoading } from "@/components/settings/SettingsKit";
 
 export type OrganisationDetails = {
   name: string | null;
@@ -136,21 +136,27 @@ export function OrganisationDetailsCard({ profileAbn }: { profileAbn?: string | 
     }
   };
 
+  const title = "Organisation details";
+  const description = canEdit
+    ? "Printed on invoices and service agreements, and sent with NDIA claims."
+    : "Printed on invoices and service agreements, and sent with NDIA claims. Only the managing director can change these.";
+
   if (query.isLoading) {
-    return <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-cc-muted" /></div>;
+    return <SettingsCard title={title} description={description}><SettingsLoading /></SettingsCard>;
   }
   if (query.isError) {
     return (
-      <p role="alert" className="text-sm text-cc-text">
-        Organisation details couldn't be loaded.{" "}
-        <button type="button" className="font-semibold underline" onClick={() => void query.refetch()}>Try again</button>
-      </p>
+      <SettingsCard title={title} description={description}>
+        <p role="alert" className="text-sm text-cc-text">
+          Organisation details couldn't be loaded.{" "}
+          <button type="button" className="font-semibold underline" onClick={() => void query.refetch()}>Try again</button>
+        </p>
+      </SettingsCard>
     );
   }
 
   const field = (key: keyof Form, label: string, opts: { hint?: string; error?: string | null; placeholder?: string; type?: string; wide?: boolean; inputMode?: "numeric" | "email" | "tel" } = {}) => (
-    <div className={opts.wide ? "space-y-1.5 sm:col-span-2" : "space-y-1.5"}>
-      <Label htmlFor={`org-${key}`} className="text-[12px] font-medium" style={{ color: "var(--cc-text)" }}>{label}</Label>
+    <SettingsField label={label} htmlFor={`org-${key}`} hint={opts.hint} error={opts.error} className={opts.wide ? "sm:col-span-2" : undefined}>
       <Input
         id={`org-${key}`}
         value={form[key]}
@@ -161,21 +167,28 @@ export function OrganisationDetailsCard({ profileAbn }: { profileAbn?: string | 
         placeholder={canEdit ? opts.placeholder : "Not set"}
         aria-invalid={Boolean(opts.error)}
         aria-describedby={opts.error || opts.hint ? `org-${key}-help` : undefined}
-        className="rounded-lg"
         style={opts.error ? { borderColor: "var(--cc-status-danger)" } : undefined}
       />
-      {(opts.error || opts.hint) && (
-        <p id={`org-${key}-help`} className="text-[11px]" style={{ color: opts.error ? "var(--cc-status-danger)" : "var(--cc-muted)" }}>
-          {opts.error ?? opts.hint}
-        </p>
-      )}
-    </div>
+    </SettingsField>
   );
 
   const hasAbn = abnIsValid(saved.abn);
   const hasRegistration = registrationValid(saved.ndis_registration_number);
 
   return (
+    <SettingsCard
+      title={title}
+      description={description}
+      footer={canEdit && dirty ? (
+        <>
+          <Button variant="outline" onClick={() => setForm(saved)} disabled={saving}>Cancel</Button>
+          <Button onClick={save} disabled={saving || blocked}>
+            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+            Save details
+          </Button>
+        </>
+      ) : undefined}
+    >
     <div className="space-y-5">
       <div className="flex flex-wrap gap-2">
         <Ready ok={hasAbn} label="Invoices" missing="add your ABN" />
@@ -184,17 +197,17 @@ export function OrganisationDetailsCard({ profileAbn }: { profileAbn?: string | 
       </div>
 
       {canEdit && !saved.abn && profileAbn && abnIsValid(profileAbn) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg p-3 text-[13px]" style={{ background: "var(--cc-soft)" }}>
+        <div className="flex max-w-3xl flex-wrap items-center justify-between gap-2 rounded-lg border border-cc-border px-4 py-3 text-[13px]">
           <span style={{ color: "var(--cc-text)" }}>
             Your profile has ABN {formatAbn(profileAbn)}, but it was never saved to the organisation.
           </span>
-          <Button size="sm" variant="outline" className="rounded-lg" onClick={() => setForm((f) => ({ ...f, abn: formatAbn(profileAbn) }))}>
+          <Button variant="outline" onClick={() => setForm((f) => ({ ...f, abn: formatAbn(profileAbn) }))}>
             Use it
           </Button>
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid max-w-3xl gap-4 sm:grid-cols-2">
         {field("legal_name", "Legal business name", { error: canEdit ? nameError : null, placeholder: "e.g. Sunrise Support Services Pty Ltd", wide: true })}
         {field("abn", "ABN", {
           error: abnError,
@@ -211,30 +224,20 @@ export function OrganisationDetailsCard({ profileAbn }: { profileAbn?: string | 
         {field("email", "Accounts email", { error: emailError, placeholder: "accounts@example.com.au", type: "email", inputMode: "email" })}
         {field("phone", "Phone", { placeholder: "08 8123 4567", inputMode: "tel" })}
         {canEdit ? (
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="org-address" className="text-[12px] font-medium" style={{ color: "var(--cc-text)" }}>Business address</Label>
+          <SettingsField label="Business address" htmlFor="org-address" className="sm:col-span-2">
             <AddressAutocomplete
               id="org-address"
               value={form.address}
               onChange={(v) => setForm((f) => ({ ...f, address: v }))}
               placeholder="Start typing your business address"
-              className="rounded-lg"
             />
-          </div>
+          </SettingsField>
         ) : (
           field("address", "Business address", { placeholder: "Street, suburb, state, postcode", wide: true })
         )}
       </div>
 
-      {!canEdit && (
-        <p className="text-[12px]" style={{ color: "var(--cc-muted)" }}>Only the managing director can change these.</p>
-      )}
-      {canEdit && dirty && (
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" className="rounded-lg" onClick={() => setForm(saved)} disabled={saving}>Cancel</Button>
-          <Button className="rounded-lg" onClick={save} disabled={saving || blocked}>{saving ? "Saving…" : "Save details"}</Button>
-        </div>
-      )}
     </div>
+    </SettingsCard>
   );
 }

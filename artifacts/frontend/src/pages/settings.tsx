@@ -10,7 +10,6 @@ import { TemporaryAccessBanner } from "@/components/TemporaryAccessBanner";
 import { useRef, useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -31,6 +30,7 @@ import { DeviceNotifications } from "@/components/notifications/DeviceNotificati
 import { NotificationPreferencesEditor, type NotificationPrefGroup } from "@/components/notifications/NotificationPreferencesEditor";
 import { NavLayoutCard } from "@/components/settings/NavLayoutSettings";
 import { IntegrationsSection } from "@/components/settings/IntegrationsSection";
+import { SettingsCard, SettingsField, SettingsLoading, SettingsRow, SettingsSaveBar, SettingsSection, SettingsTag } from "@/components/settings/SettingsKit";
 import {
   PenLine,
   Upload,
@@ -46,24 +46,19 @@ import {
   Plus,
   X,
   Info,
-  ChevronDown,
   Copy,
   Bell,
   LockKeyhole,
-  MonitorSmartphone,
   Pencil,
   QrCode,
   AlertTriangle,
   Accessibility as AccessibilityIcon,
   Shield,
   CreditCard,
-  Sparkles,
-  Receipt,
   Bug,
   Lightbulb,
   Paperclip,
   Video,
-  MapPin,
   Clock,
   Plug,
 } from "lucide-react";
@@ -86,7 +81,6 @@ import {
 import { storeAndApplySupabaseSession } from "@/lib/supabase";
 import { getRememberDevicePreference } from "@/lib/auth-session";
 import { submitImprovementFeedback } from "@/services/improvementFeedbackService";
-import { cn } from "@/lib/utils";
 import { OrganisationDetailsCard } from "@/components/settings/OrganisationDetailsCard";
 import { AgreementCheckCard } from "@/components/settings/AgreementCheckCard";
 import { useAuth } from "@/contexts/AuthContext";
@@ -180,7 +174,8 @@ const NAV_ITEMS: { id: SectionId; labelKey: string; icon: React.ComponentType<{ 
 ];
 
 // ---------------------------------------------------------------------------
-// Reusable setting row (toggle + title + description)
+// Layout pieces: thin wrappers over components/settings/SettingsKit so every
+// tab shares the same header, card, row and save-bar spacing.
 // ---------------------------------------------------------------------------
 function SettingRow({
   title,
@@ -194,116 +189,31 @@ function SettingRow({
   onCheckedChange: (v: boolean) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 py-3">
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold" style={{ color: "var(--cc-text)" }}>{title}</p>
-        <p className="text-[13px] mt-1 leading-relaxed" style={{ color: "var(--cc-muted)" }}>{description}</p>
-      </div>
-      <Switch aria-label={title} className="shrink-0" checked={checked} onCheckedChange={onCheckedChange} />
-    </div>
+    <SettingsRow
+      title={title}
+      description={description}
+      control={<Switch aria-label={title} checked={checked} onCheckedChange={onCheckedChange} />}
+    />
   );
 }
 
-// ---------------------------------------------------------------------------
-// Section wrapper
-// ---------------------------------------------------------------------------
 function Section({
   title,
   description,
+  actions,
   children,
 }: {
   title: string;
   description: string;
+  actions?: React.ReactNode;
   /** Kept for callers; the heading is text only. */
   icon?: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
   children: React.ReactNode;
 }) {
-  return (
-    <div className="space-y-4">
-      <div className="border-b border-cc-border pb-4">
-        <h2 className="text-[22px] font-semibold tracking-tight" style={{ color: "var(--cc-text)", fontFamily: "var(--app-font-display)" }}>{title}</h2>
-        <p className="mt-1 max-w-2xl text-sm leading-relaxed" style={{ color: "var(--cc-muted)" }}>{description}</p>
-      </div>
-      {children}
-    </div>
-  );
+  return <SettingsSection title={title} description={description} actions={actions}>{children}</SettingsSection>;
 }
 
-// ---------------------------------------------------------------------------
-// Panel card
-// ---------------------------------------------------------------------------
-function PanelCard({
-  label,
-  children,
-  className,
-}: {
-  label?: string;
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <div
-      className={cn("min-w-0 rounded-xl overflow-hidden", className)}
-      style={{ border: "1px solid var(--cc-border)", background: "var(--cc-surface)" }}
-    >
-      <div className="p-5 sm:p-6">
-        {label && (
-          <h3 className="mb-4 text-[15px] font-semibold" style={{ color: "var(--cc-text)" }}>{label}</h3>
-        )}
-        {children}
-      </div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Sticky save/cancel bar: shown at the bottom of a section once its fields
-// differ from the last-saved snapshot, mirroring the "Update Settings /
-// Cancel" floating bar pattern (reference screenshot, 2026-08-20).
-// ---------------------------------------------------------------------------
-function StickyActionBar({
-  visible,
-  saving,
-  onSave,
-  onCancel,
-  saveLabel = "Save changes",
-}: {
-  visible: boolean;
-  saving: boolean;
-  onSave: () => void;
-  onCancel: () => void;
-  saveLabel?: string;
-}) {
-  if (!visible) return null;
-  return (
-    <div
-      className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-3.5"
-      style={{
-        background: "var(--cc-surface)",
-        border: "1px solid var(--cc-border)",
-        boxShadow: "var(--cc-shadow-md)",
-      }}
-    >
-      <p className="text-[12px] font-semibold" style={{ color: "var(--cc-muted)" }}>You have unsaved changes</p>
-      <div className="flex items-center gap-2">
-        <Button type="button" variant="outline" size="sm" className="rounded-xl" onClick={onCancel} disabled={saving}>
-          Cancel
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          className="rounded-xl min-w-[130px] gap-1.5"
-          style={{ background: "var(--cc-cta)", color: "#fff" }}
-          onClick={onSave}
-          disabled={saving}
-        >
-          {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-          {saveLabel}
-        </Button>
-      </div>
-    </div>
-  );
-}
+const StickyActionBar = SettingsSaveBar;
 
 // ---------------------------------------------------------------------------
 // Main component
@@ -341,14 +251,10 @@ function NotificationsSection() {
       description={translate("settings.notifications.subtitle")}
       icon={Bell}
     >
-      <div className="rounded-2xl p-4" style={{ background: "var(--cc-soft)", border: "1px solid var(--cc-border)" }}>
-        <p className="font-bold text-[14px]" style={{ color: "var(--cc-text)" }}>{translate("devices.title")}</p>
-        <p className="mb-3 text-[12px]" style={{ color: "var(--cc-muted)" }}>{translate("devices.hint")}</p>
+      <SettingsCard title={translate("devices.title")} description={translate("devices.hint")}>
         <DeviceNotifications />
-      </div>
-      <div className="mt-4">
-        <NotificationPreferencesEditor groups={OFFICE_NOTIF_GROUPS} />
-      </div>
+      </SettingsCard>
+      <NotificationPreferencesEditor groups={OFFICE_NOTIF_GROUPS} />
     </Section>
   );
 }
@@ -356,6 +262,19 @@ function NotificationsSection() {
 // -----------------------------------------------------------------------------
 // Security Section: available to all roles
 // -----------------------------------------------------------------------------
+
+function ShowAllRow({ expanded, total, onToggle }: { expanded: boolean; total: number; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={expanded}
+      onClick={onToggle}
+      className="flex w-full items-center justify-center px-5 py-2.5 text-[13px] font-medium text-cc-plum transition-colors hover:bg-cc-soft focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cc-plum"
+    >
+      {expanded ? "Show fewer" : `Show all ${total}`}
+    </button>
+  );
+}
 
 function SecuritySection() {
   const { toast } = useToast();
@@ -406,6 +325,10 @@ function SecuritySection() {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [renameKind, setRenameKind] = useState<"device" | "session" | null>(null);
+  // Long lists start short (this device first); "Show all" opens the rest.
+  const LIST_PREVIEW = 5;
+  const [showAllDevices, setShowAllDevices] = useState(false);
+  const [showAllSessions, setShowAllSessions] = useState(false);
 
   const loadSecurityData = useCallback(async () => {
     const [status, devices, activeSessions, history] = await Promise.all([
@@ -613,7 +536,7 @@ function SecuritySection() {
             <DialogDescription>{translate("security.qrDescription")}</DialogDescription>
           </DialogHeader>
           {enrollOtpAuthUrl && (
-            <div className="flex justify-center rounded-xl bg-white p-5 ring-1 ring-[var(--cc-border)]">
+            <div className="flex justify-center rounded-lg border border-cc-border bg-white p-5">
               <QRCode value={enrollOtpAuthUrl} size={200} bgColor="#FFFFFF" fgColor="#1A1A2E" />
             </div>
           )}
@@ -628,249 +551,213 @@ function SecuritySection() {
             <DialogTitle>{renameKind === "device" ? translate("security.renameDevice") : translate("settings.renameSession")}</DialogTitle>
           </DialogHeader>
           <div className="space-y-3 pt-1">
-            <Input value={renameValue} onChange={(e) => setRenameValue(e.target.value)} className="rounded-xl" autoFocus />
+            <Input value={renameValue} onChange={(e) => setRenameValue(e.target.value)} autoFocus />
             <div className="flex justify-end gap-2">
-              <Button variant="outline" size="sm" className="rounded-xl" onClick={() => { setRenamingId(null); setRenameKind(null); setRenameValue(""); }}>{translate("common.cancel")}</Button>
-              <Button size="sm" className="rounded-xl" style={{ background: "var(--cc-cta)" }} onClick={() => void submitRename()} disabled={!renameValue.trim()}>{translate("common.save")}</Button>
+              <Button variant="outline" onClick={() => { setRenamingId(null); setRenameKind(null); setRenameValue(""); }}>{translate("common.cancel")}</Button>
+              <Button onClick={() => void submitRename()} disabled={!renameValue.trim()}>{translate("common.save")}</Button>
             </div>
           </div>
         </DialogContent>
       </Dialog>
 
       {/* Two-factor authentication */}
-      <PanelCard label={translate("security.twoFactor")}>
+      <SettingsCard
+        title={translate("security.twoFactor")}
+        description={mfaStatus?.enabled ? undefined : "Add an extra layer of protection with an authenticator app (Google Authenticator, Authy, 1Password)."}
+        action={mfaStatus?.enabled ? <SettingsTag tone="good"><Check className="h-3 w-3" /> {translate("security.twoFactorActive")}</SettingsTag> : undefined}
+      >
         {recoveryCodes && (
-          <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
-            <p className="text-sm font-bold text-amber-900">{translate("security.recoveryCodes")}</p>
-            <p className="mt-1 text-sm text-amber-800">{translate("security.recoveryCodesHint")}</p>
-            <div className="mt-4 grid grid-cols-2 gap-2 font-mono text-sm text-[#1A1A2E] sm:grid-cols-4">
+          <div className="mb-4 rounded-lg p-4" style={{ background: "var(--cc-status-warning-bg)" }}>
+            <p className="text-sm font-semibold" style={{ color: "var(--cc-text)" }}>{translate("security.recoveryCodes")}</p>
+            <p className="mt-1 text-[13px]" style={{ color: "var(--cc-muted)" }}>{translate("security.recoveryCodesHint")}</p>
+            <div className="mt-3 grid grid-cols-2 gap-2 font-mono text-sm sm:grid-cols-4" style={{ color: "var(--cc-text)" }}>
               {recoveryCodes.map((code) => (
-                <div key={code} className="rounded-lg bg-white px-3 py-2 text-center">{code}</div>
+                <div key={code} className="rounded-md border border-cc-border bg-cc-surface px-3 py-2 text-center">{code}</div>
               ))}
             </div>
-            <Button type="button" variant="outline" size="sm" className="mt-3 rounded-xl gap-2"
+            <Button type="button" variant="outline" className="mt-3"
               onClick={() => { void navigator.clipboard.writeText(recoveryCodes.join("\n")); toast({ title: translate("security.codesCopied") }); }}>
-              <Copy className="h-3.5 w-3.5" /> {translate("security.copyCodes")}
+              <Copy className="h-4 w-4" /> {translate("security.copyCodes")}
             </Button>
           </div>
         )}
 
         {!mfaStatus?.enabled ? (
           enrolling && enrollSecret ? (
-            <form onSubmit={handleVerifyEnrollment} className="space-y-4">
-              <div className="rounded-xl bg-[var(--cc-soft)] p-4">
-                <p className="text-sm font-semibold" style={{ color: "var(--cc-text)" }}>{translate("security.setupAuthenticator")}</p>
-                <p className="mt-1 text-sm" style={{ color: "var(--cc-muted)" }}>{translate("security.setupAuthenticatorHint")}</p>
-                <div className="mt-3 flex items-stretch gap-2">
-                  <code className="flex-1 break-all rounded-xl bg-white px-4 py-3 text-sm font-semibold text-[var(--cc-plum)]">{enrollSecret}</code>
-                  <button type="button" onClick={() => setQrOpen(true)} aria-label={translate("security.showQrAria")} title={translate("security.showQrTitle")}
-                    className="flex min-w-[48px] items-center justify-center rounded-xl border bg-white px-3 hover:bg-[var(--cc-plum-soft)]" style={{ borderColor: "var(--cc-border)" }}>
-                    <QrCode className="h-5 w-5 text-[var(--cc-plum)]" />
-                  </button>
+            <form onSubmit={handleVerifyEnrollment} className="max-w-md space-y-4">
+              <SettingsField label={translate("security.setupAuthenticator")} hint={translate("security.setupAuthenticatorHint")}>
+                <div className="flex items-stretch gap-2">
+                  <code className="flex-1 break-all rounded-md border border-cc-border bg-cc-soft px-3 py-2 text-sm font-semibold" style={{ color: "var(--cc-text)" }}>{enrollSecret}</code>
+                  <Button type="button" variant="outline" onClick={() => setQrOpen(true)} aria-label={translate("security.showQrAria")} title={translate("security.showQrTitle")}>
+                    <QrCode className="h-4 w-4" />
+                  </Button>
                 </div>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="sec-totp-code">{translate("security.totpCode")}</Label>
+              </SettingsField>
+              <SettingsField label={translate("security.totpCode")} htmlFor="sec-totp-code">
                 <Input id="sec-totp-code" value={enrollCode} onChange={(e) => setEnrollCode(e.target.value)}
-                  inputMode="numeric" autoComplete="one-time-code" className="rounded-xl max-w-[200px] tracking-widest" placeholder={translate("security.totpPlaceholder")} />
-              </div>
+                  inputMode="numeric" autoComplete="one-time-code" className="max-w-[200px] tracking-widest" placeholder={translate("security.totpPlaceholder")} />
+              </SettingsField>
               <div className="flex gap-2">
-                <Button type="button" variant="outline" className="rounded-xl" onClick={() => { setEnrolling(false); setEnrollSecret(null); setEnrollOtpAuthUrl(null); setQrOpen(false); setEnrollCode(""); }}>
+                <Button type="button" variant="outline" onClick={() => { setEnrolling(false); setEnrollSecret(null); setEnrollOtpAuthUrl(null); setQrOpen(false); setEnrollCode(""); }}>
                   Cancel
                 </Button>
-                <Button type="submit" disabled={enrollBusy || !enrollCode.trim()} className="rounded-xl" style={{ background: "var(--cc-cta)" }}>
+                <Button type="submit" disabled={enrollBusy || !enrollCode.trim()}>
                   {enrollBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : translate("security.verifyEnable")}
                 </Button>
               </div>
             </form>
           ) : (
-            <div className="space-y-3">
-              <p className="text-sm" style={{ color: "var(--cc-muted)" }}>Add an extra layer of protection with an authenticator app (Google Authenticator, Authy, 1Password).</p>
-              <Button type="button" onClick={() => void handleStartEnrollment()} disabled={enrollBusy} className="rounded-xl gap-2" style={{ background: "var(--cc-cta)" }}>
-                {enrollBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LockKeyhole className="h-4 w-4" />}
-                {translate("security.enableAuthenticator")}
-              </Button>
-            </div>
+            <Button type="button" onClick={() => void handleStartEnrollment()} disabled={enrollBusy}>
+              {enrollBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LockKeyhole className="h-4 w-4" />}
+              {translate("security.enableAuthenticator")}
+            </Button>
           )
         ) : (
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: "#166534" }}>
-              <Check className="h-4 w-4" /> {translate("security.twoFactorActive")}
-            </div>
-            <form onSubmit={handleDisableMfa} className="max-w-md space-y-3 border-t pt-4" style={{ borderColor: "var(--cc-border)" }}>
-              <p className="text-sm" style={{ color: "var(--cc-muted)" }}>{translate("security.disableTwoFactorHint")}</p>
-              <div className="space-y-1.5">
-                <Label htmlFor="sec-disable-mfa">{translate("profile.currentPassword")}</Label>
-                <PasswordInput id="sec-disable-mfa" value={disablePassword} onChange={(e) => setDisablePassword(e.target.value)} className="rounded-xl max-w-sm" />
-              </div>
-              <Button type="submit" variant="outline" disabled={disableBusy || !disablePassword} className="rounded-xl border-red-200 text-red-700 hover:bg-red-50">
-                {disableBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : translate("security.disableTwoFactor")}
-              </Button>
-            </form>
-          </div>
+          <form onSubmit={handleDisableMfa} className="max-w-md space-y-3">
+            <SettingsField label={translate("profile.currentPassword")} htmlFor="sec-disable-mfa" hint={translate("security.disableTwoFactorHint")}>
+              <PasswordInput id="sec-disable-mfa" value={disablePassword} onChange={(e) => setDisablePassword(e.target.value)} />
+            </SettingsField>
+            <Button type="submit" variant="outline" disabled={disableBusy || !disablePassword} style={{ color: "var(--cc-status-danger)" }}>
+              {disableBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : translate("security.disableTwoFactor")}
+            </Button>
+          </form>
         )}
-      </PanelCard>
+      </SettingsCard>
 
       {/* NEW: Supabase-native two-factor authentication. Kept as its own,
           clearly-labeled panel rather than merged into the OLD one above,
           per the migration plan — both can coexist in the codebase while
           only one is ever active per user (enforced server-side). */}
-      <PanelCard label={`${translate("security.twoFactor")} (Supabase, new)`}>
+      <SettingsCard
+        title={`${translate("security.twoFactor")} (Supabase, new)`}
+        description={nativeMfaStatus?.enabled ? undefined : "Add an extra layer of protection with an authenticator app, verified directly by Supabase."}
+        action={nativeMfaStatus?.enabled ? <SettingsTag tone="good"><Check className="h-3 w-3" /> {translate("security.twoFactorActive")}</SettingsTag> : undefined}
+      >
         {!nativeMfaStatus?.enabled ? (
           nativeEnrolling && nativeFactorId ? (
-            <form onSubmit={handleVerifyNativeEnrollment} className="space-y-4">
-              <div className="rounded-xl bg-[var(--cc-soft)] p-4">
-                <p className="text-sm font-semibold" style={{ color: "var(--cc-text)" }}>{translate("security.setupAuthenticator")}</p>
-                <p className="mt-1 text-sm" style={{ color: "var(--cc-muted)" }}>{translate("security.setupAuthenticatorHint")}</p>
-                {nativeQrUri && (
-                  <div className="mt-3 flex justify-center rounded-xl bg-white p-5 ring-1 ring-[var(--cc-border)]">
-                    <QRCode value={nativeQrUri} size={180} bgColor="#FFFFFF" fgColor="#1A1A2E" />
-                  </div>
-                )}
-                {nativeSecret && (
-                  <code className="mt-3 block break-all rounded-xl bg-white px-4 py-3 text-sm font-semibold text-[var(--cc-plum)]">{nativeSecret}</code>
-                )}
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="sec-native-totp-code">{translate("security.totpCode")}</Label>
+            <form onSubmit={handleVerifyNativeEnrollment} className="max-w-md space-y-4">
+              <SettingsField label={translate("security.setupAuthenticator")} hint={translate("security.setupAuthenticatorHint")}>
+                <div className="space-y-2">
+                  {nativeQrUri && (
+                    <div className="inline-flex rounded-lg border border-cc-border bg-white p-4">
+                      <QRCode value={nativeQrUri} size={168} bgColor="#FFFFFF" fgColor="#1A1A2E" />
+                    </div>
+                  )}
+                  {nativeSecret && (
+                    <code className="block break-all rounded-md border border-cc-border bg-cc-soft px-3 py-2 text-sm font-semibold" style={{ color: "var(--cc-text)" }}>{nativeSecret}</code>
+                  )}
+                </div>
+              </SettingsField>
+              <SettingsField label={translate("security.totpCode")} htmlFor="sec-native-totp-code">
                 <Input id="sec-native-totp-code" value={nativeCode} onChange={(e) => setNativeCode(e.target.value)}
-                  inputMode="numeric" autoComplete="one-time-code" className="rounded-xl max-w-[200px] tracking-widest" placeholder={translate("security.totpPlaceholder")} />
-              </div>
+                  inputMode="numeric" autoComplete="one-time-code" className="max-w-[200px] tracking-widest" placeholder={translate("security.totpPlaceholder")} />
+              </SettingsField>
               <div className="flex gap-2">
-                <Button type="button" variant="outline" className="rounded-xl" onClick={() => { setNativeEnrolling(false); setNativeFactorId(null); setNativeQrUri(null); setNativeSecret(null); setNativeCode(""); }}>
+                <Button type="button" variant="outline" onClick={() => { setNativeEnrolling(false); setNativeFactorId(null); setNativeQrUri(null); setNativeSecret(null); setNativeCode(""); }}>
                   Cancel
                 </Button>
-                <Button type="submit" disabled={nativeBusy || !nativeCode.trim()} className="rounded-xl" style={{ background: "var(--cc-cta)" }}>
+                <Button type="submit" disabled={nativeBusy || !nativeCode.trim()}>
                   {nativeBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : translate("security.verifyEnable")}
                 </Button>
               </div>
             </form>
           ) : (
-            <div className="space-y-3">
-              <p className="text-sm" style={{ color: "var(--cc-muted)" }}>Add an extra layer of protection with an authenticator app, verified directly by Supabase.</p>
-              <Button type="button" onClick={() => void handleStartNativeEnrollment()} disabled={nativeBusy} className="rounded-xl gap-2" style={{ background: "var(--cc-cta)" }}>
-                {nativeBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LockKeyhole className="h-4 w-4" />}
-                {translate("security.enableAuthenticator")}
-              </Button>
-            </div>
+            <Button type="button" onClick={() => void handleStartNativeEnrollment()} disabled={nativeBusy}>
+              {nativeBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LockKeyhole className="h-4 w-4" />}
+              {translate("security.enableAuthenticator")}
+            </Button>
           )
         ) : (
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: "#166534" }}>
-              <Check className="h-4 w-4" /> {translate("security.twoFactorActive")}
-            </div>
-            <form onSubmit={handleDisableNativeMfa} className="max-w-md space-y-3 border-t pt-4" style={{ borderColor: "var(--cc-border)" }}>
-              <p className="text-sm" style={{ color: "var(--cc-muted)" }}>{translate("security.disableTwoFactorHint")}</p>
-              <div className="space-y-1.5">
-                <Label htmlFor="sec-native-disable-mfa">{translate("profile.currentPassword")}</Label>
-                <PasswordInput id="sec-native-disable-mfa" value={nativeDisablePassword} onChange={(e) => setNativeDisablePassword(e.target.value)} className="rounded-xl max-w-sm" />
-              </div>
-              <Button type="submit" variant="outline" disabled={nativeDisableBusy || !nativeDisablePassword} className="rounded-xl border-red-200 text-red-700 hover:bg-red-50">
-                {nativeDisableBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : translate("security.disableTwoFactor")}
-              </Button>
-            </form>
-          </div>
+          <form onSubmit={handleDisableNativeMfa} className="max-w-md space-y-3">
+            <SettingsField label={translate("profile.currentPassword")} htmlFor="sec-native-disable-mfa" hint={translate("security.disableTwoFactorHint")}>
+              <PasswordInput id="sec-native-disable-mfa" value={nativeDisablePassword} onChange={(e) => setNativeDisablePassword(e.target.value)} />
+            </SettingsField>
+            <Button type="submit" variant="outline" disabled={nativeDisableBusy || !nativeDisablePassword} style={{ color: "var(--cc-status-danger)" }}>
+              {nativeDisableBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : translate("security.disableTwoFactor")}
+            </Button>
+          </form>
         )}
-      </PanelCard>
+      </SettingsCard>
 
       {/* Trusted devices */}
-      <PanelCard label={translate("security.trustedDevices")}>
-        <p className="text-[12px] mb-3" style={{ color: "var(--cc-muted)" }}>{translate("security.trustedDevicesHint")}</p>
+      <SettingsCard title={translate("security.trustedDevices")} description={translate("security.trustedDevicesHint")} flush>
         {trustedDevices.length === 0 ? (
-          <p className="text-sm py-1" style={{ color: "var(--cc-muted)" }}>{translate("security.noTrustedDevices")}</p>
+          <p className="px-5 py-4 text-[13px] text-cc-muted">{translate("security.noTrustedDevices")}</p>
         ) : (
-          <div className="divide-y" style={{ borderColor: "var(--cc-border)" }}>
-            {trustedDevices.map((device) => (
-              <div key={device.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <div>
-                  <p className="text-[13px] font-semibold" style={{ color: "var(--cc-text)" }}>
-                    {device.device_name}
-                    {device.is_current && <span className="ml-2 rounded-full bg-[var(--cc-plum-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--cc-plum)]">{translate("security.thisDevice")}</span>}
-                  </p>
-                  <p className="text-[12px]" style={{ color: "var(--cc-muted)" }}>
-                    {translateParams("security.trustedUntil", { os: device.os_name, when: formatWhen(device.trusted_until) })}
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <Button type="button" size="sm" variant="outline" className="rounded-lg h-8"
+          [...trustedDevices].sort((a, b) => Number(b.is_current) - Number(a.is_current)).slice(0, showAllDevices ? undefined : LIST_PREVIEW).map((device) => (
+            <SettingsRow
+              key={device.id}
+              title={<span className="flex flex-wrap items-center gap-2">{device.device_name}{device.is_current && <SettingsTag>{translate("security.thisDevice")}</SettingsTag>}</span>}
+              description={translateParams("security.trustedUntil", { os: device.os_name, when: formatWhen(device.trusted_until) })}
+              control={
+                <div className="flex gap-1">
+                  <Button type="button" size="icon" variant="ghost" className="h-9 w-9" aria-label={translate("security.renameDevice")}
                     onClick={() => { setRenamingId(device.id); setRenameKind("device"); setRenameValue(device.device_name); }}>
-                    <Pencil className="h-3.5 w-3.5" />
+                    <Pencil className="h-4 w-4" />
                   </Button>
-                  <Button type="button" size="sm" variant="outline" className="rounded-lg h-8 border-red-200 text-red-700 hover:bg-red-50"
+                  <Button type="button" size="icon" variant="ghost" className="h-9 w-9" aria-label="Remove device" style={{ color: "var(--cc-status-danger)" }}
                     onClick={() => void handleRevokeDevice(device.id)}>
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
-              </div>
-            ))}
-          </div>
+              }
+            />
+          ))
         )}
-      </PanelCard>
+        {trustedDevices.length > LIST_PREVIEW && (
+          <ShowAllRow expanded={showAllDevices} total={trustedDevices.length} onToggle={() => setShowAllDevices((v) => !v)} />
+        )}
+      </SettingsCard>
 
       {/* Active sessions */}
-      <PanelCard label={translate("security.activeSessions")}>
-        <p className="text-[12px] mb-3" style={{ color: "var(--cc-muted)" }}>{translate("security.sessionsHint")}</p>
+      <SettingsCard title={translate("security.activeSessions")} description={translate("security.sessionsHint")} flush>
         {sessions.length === 0 ? (
-          <p className="text-sm py-1" style={{ color: "var(--cc-muted)" }}>{translate("settings.noActiveSessions")}</p>
+          <p className="px-5 py-4 text-[13px] text-cc-muted">{translate("settings.noActiveSessions")}</p>
         ) : (
-          <div className="divide-y" style={{ borderColor: "var(--cc-border)" }}>
-            {sessions.map((session) => (
-              <div key={session.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <div>
-                  <p className="text-[13px] font-semibold" style={{ color: "var(--cc-text)" }}>
-                    {session.device_name}
-                    {session.is_current && <span className="ml-2 rounded-full bg-[var(--cc-plum-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--cc-plum)]">{translate("security.currentSession")}</span>}
-                  </p>
-                  <p className="text-[12px]" style={{ color: "var(--cc-muted)" }}>
-                    {translateParams("security.sessionLocation", { city: session.city || translate("security.unknownCity"), country: session.country || translate("security.unknownCountry"), when: formatWhen(session.last_active_at) })}
-                  </p>
-                </div>
-                <Button type="button" size="sm" variant="outline" className="rounded-lg h-8"
+          [...sessions].sort((a, b) => Number(b.is_current) - Number(a.is_current)).slice(0, showAllSessions ? undefined : LIST_PREVIEW).map((session) => (
+            <SettingsRow
+              key={session.id}
+              title={<span className="flex flex-wrap items-center gap-2">{session.device_name}{session.is_current && <SettingsTag>{translate("security.currentSession")}</SettingsTag>}</span>}
+              description={translateParams("security.sessionLocation", { city: session.city || translate("security.unknownCity"), country: session.country || translate("security.unknownCountry"), when: formatWhen(session.last_active_at) })}
+              control={
+                <Button type="button" size="icon" variant="ghost" className="h-9 w-9" aria-label={translate("settings.renameSession")}
                   onClick={() => { setRenamingId(session.id); setRenameKind("session"); setRenameValue(session.device_name); }}>
-                  <Pencil className="h-3.5 w-3.5" />
+                  <Pencil className="h-4 w-4" />
                 </Button>
-              </div>
-            ))}
-          </div>
+              }
+            />
+          ))
         )}
-        <form onSubmit={handleLogoutOthers} className="mt-4 border-t pt-4 max-w-md space-y-3" style={{ borderColor: "var(--cc-border)" }}>
-          <p className="text-sm font-semibold" style={{ color: "var(--cc-text)" }}>{translate("security.signOutAllOthers")}</p>
-          <div className="space-y-1.5">
-            <Label htmlFor="sec-logout-others">{translate("security.confirmPassword")}</Label>
-            <PasswordInput id="sec-logout-others" value={logoutOthersPassword} onChange={(e) => setLogoutOthersPassword(e.target.value)} className="rounded-xl max-w-sm" />
+        {sessions.length > LIST_PREVIEW && (
+          <ShowAllRow expanded={showAllSessions} total={sessions.length} onToggle={() => setShowAllSessions((v) => !v)} />
+        )}
+        <form onSubmit={handleLogoutOthers} className="px-5 py-4">
+          <p className="text-sm font-medium text-cc-text">{translate("security.signOutAllOthers")}</p>
+          <label htmlFor="sec-logout-others" className="mt-0.5 block text-[13px] text-cc-muted">{translate("security.confirmPassword")}</label>
+          <div className="mt-2 flex max-w-md flex-wrap gap-2">
+            <PasswordInput id="sec-logout-others" value={logoutOthersPassword} onChange={(e) => setLogoutOthersPassword(e.target.value)} className="min-w-0 flex-1" />
+            <Button type="submit" variant="outline" disabled={logoutOthersBusy || !logoutOthersPassword}>
+              {logoutOthersBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : translate("security.signOutOthers")}
+            </Button>
           </div>
-          <Button type="submit" variant="outline" disabled={logoutOthersBusy || !logoutOthersPassword} className="rounded-xl">
-            {logoutOthersBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : translate("security.signOutOthers")}
-          </Button>
         </form>
-      </PanelCard>
+      </SettingsCard>
 
       {/* Recent sign-ins */}
-      <PanelCard label={translate("security.recentSignIns")}>
-        <p className="text-[12px] mb-3" style={{ color: "var(--cc-muted)" }}>{translate("security.recentSignInsHint")}</p>
+      <SettingsCard title={translate("security.recentSignIns")} description={translate("security.recentSignInsHint")} flush>
         {loginHistory.length === 0 ? (
-          <p className="text-sm py-1" style={{ color: "var(--cc-muted)" }}>{translate("security.noSignInHistory")}</p>
+          <p className="px-5 py-4 text-[13px] text-cc-muted">{translate("security.noSignInHistory")}</p>
         ) : (
-          <div className="divide-y" style={{ borderColor: "var(--cc-border)" }}>
-            {loginHistory.slice(0, 10).map((entry) => (
-              <div key={entry.id} className="flex flex-wrap items-center justify-between gap-3 py-3"
-                style={{ borderColor: entry.is_suspicious ? "rgba(190,24,93,0.2)" : undefined }}>
-                <div>
-                  <p className="text-[13px] font-semibold" style={{ color: "var(--cc-text)" }}>{entry.device_name}</p>
-                  <p className="text-[12px]" style={{ color: "var(--cc-muted)" }}>
-                    {entry.location_label} · {formatDistanceToNow(new Date(entry.created_at), { addSuffix: true })}
-                  </p>
-                </div>
-                {entry.is_suspicious ? (
-                  <span className="flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700">
-                    <AlertTriangle className="h-3 w-3" /> {translate("security.unusualSignIn")}
-                  </span>
-                ) : null}
-              </div>
-            ))}
-          </div>
+          loginHistory.slice(0, 10).map((entry) => (
+            <SettingsRow
+              key={entry.id}
+              title={entry.device_name}
+              description={`${entry.location_label} · ${formatDistanceToNow(new Date(entry.created_at), { addSuffix: true })}`}
+              control={entry.is_suspicious ? <SettingsTag tone="danger"><AlertTriangle className="h-3 w-3" /> {translate("security.unusualSignIn")}</SettingsTag> : undefined}
+            />
+          ))
         )}
-      </PanelCard>
+      </SettingsCard>
     </Section>
   );
 }
@@ -973,127 +860,114 @@ function BugReportCard() {
     }
   }
 
+  const selectedSeverity = SEVERITY_OPTIONS.find((o) => o.value === severity);
   return (
-    <PanelCard label="Report a bug">
-      <p className="mb-3 text-[12px] leading-relaxed" style={{ color: "var(--cc-muted)" }}>
-        Something not working right? Describe it below — the page you're on is attached automatically. This goes
-        straight to CareCliQ, not to anyone at your own organisation. Please don't include a participant's name or
-        other personal details — describe the issue without them.
-      </p>
-
-      {canAttach && (
-        <div className="mb-3 grid grid-cols-3 gap-2">
-          {SEVERITY_OPTIONS.map((opt) => {
-            const selected = severity === opt.value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => setSeverity(opt.value)}
-                className="flex flex-col items-start gap-1 rounded-xl border-2 p-2.5 text-left transition-colors"
-                style={{
-                  borderColor: selected ? opt.color : "var(--cc-border)",
-                  background: selected ? opt.soft : "transparent",
+    <SettingsCard
+      title="Report a bug"
+      description="The page you're on is attached automatically. This goes straight to CareCliQ, not to anyone at your organisation. Please leave out participants' names and other personal details."
+      footer={
+        <>
+          {canAttach && (
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept={BUG_ATTACHMENT_ACCEPT}
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  addFiles(e.target.files);
+                  e.target.value = "";
                 }}
+              />
+              <Button
+                variant="outline"
+                className="mr-auto"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={attachments.length >= BUG_ATTACHMENT_MAX_COUNT}
               >
-                <span className="flex items-center gap-1.5">
-                  <span
-                    className="h-3 w-3 shrink-0 rounded-full border-2"
-                    style={{
-                      borderColor: selected ? opt.color : "var(--cc-border)",
-                      background: selected ? opt.color : "transparent",
-                    }}
-                  />
-                  <span className="text-[12.5px] font-semibold" style={{ color: "var(--cc-text)" }}>
-                    {opt.label}
-                  </span>
-                </span>
-                <span className="text-[11px] leading-snug" style={{ color: "var(--cc-muted)" }}>
-                  {opt.hint}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      <Textarea
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-        placeholder="What happened, and what did you expect instead?"
-        rows={4}
-        className="resize-none text-[13px]"
-        maxLength={5000}
-      />
-
-      {canAttach && attachments.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {attachments.map((a, i) => (
-            <div
-              key={i}
-              className="relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-lg border"
-              style={{ borderColor: "var(--cc-border)", background: "var(--cc-soft)" }}
-            >
-              {a.previewUrl ? (
-                <img src={a.previewUrl} alt={a.file.name} className="h-full w-full object-cover" />
-              ) : (
-                <Video className="h-5 w-5" style={{ color: "var(--cc-muted)" }} />
-              )}
-              <button
-                onClick={() => removeAttachment(i)}
-                className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
-              >
-                <X className="h-2.5 w-2.5" />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className={`mt-3 flex items-center ${canAttach ? "justify-between" : "justify-end"}`}>
-        {canAttach && (
-          <>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept={BUG_ATTACHMENT_ACCEPT}
-              multiple
-              className="hidden"
-              onChange={(e) => {
-                addFiles(e.target.files);
-                e.target.value = "";
-              }}
-            />
-            <Button
-              size="sm"
-              variant="outline"
-              className="gap-1.5"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={attachments.length >= BUG_ATTACHMENT_MAX_COUNT}
-            >
-              <Paperclip className="h-3.5 w-3.5" />
-              Add photo/video
-            </Button>
-          </>
-        )}
-        <Button
-          size="sm"
-          className="gap-1.5 border-0"
-          style={canAttach ? { background: SEVERITY_OPTIONS.find((o) => o.value === severity)?.color } : undefined}
-          onClick={handleSubmit}
-          disabled={!description.trim() || submitting}
-        >
-          {submitting ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Bug className="h-3.5 w-3.5" />
+                <Paperclip className="h-4 w-4" />
+                Add photo or video
+              </Button>
+            </>
           )}
-          {canAttach
-            ? `Report ${SEVERITY_OPTIONS.find((o) => o.value === severity)?.label} Priority Bug`
-            : "Send report"}
-        </Button>
+          <Button onClick={handleSubmit} disabled={!description.trim() || submitting}>
+            {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bug className="h-4 w-4" />}
+            {canAttach ? `Send ${selectedSeverity?.label.toLowerCase()} priority report` : "Send report"}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {canAttach && (
+          <fieldset className="space-y-1.5">
+            <legend className="text-[13px] font-medium text-cc-text">How bad is it?</legend>
+            <div role="radiogroup" aria-label="How bad is it?" className="grid gap-2 sm:grid-cols-3">
+              {SEVERITY_OPTIONS.map((opt) => {
+                const selected = severity === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setSeverity(opt.value)}
+                    className="flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors hover:bg-cc-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cc-plum"
+                    style={{
+                      borderColor: selected ? "var(--cc-brand-purple)" : "var(--cc-border)",
+                      boxShadow: selected ? "0 0 0 1px var(--cc-brand-purple)" : undefined,
+                    }}
+                  >
+                    <span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ background: opt.color }} aria-hidden />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium text-cc-text">{opt.label}</span>
+                      <span className="block text-xs leading-5 text-cc-muted">{opt.hint}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        )}
+
+        <SettingsField label="What happened?" htmlFor="bug-description">
+          <Textarea
+            id="bug-description"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="What happened, and what did you expect instead?"
+            rows={5}
+            className="resize-y text-sm"
+            maxLength={5000}
+          />
+        </SettingsField>
+
+        {canAttach && attachments.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {attachments.map((a, i) => (
+              <div
+                key={i}
+                className="relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-md border border-cc-border bg-cc-soft"
+              >
+                {a.previewUrl ? (
+                  <img src={a.previewUrl} alt={a.file.name} className="h-full w-full object-cover" />
+                ) : (
+                  <Video className="h-5 w-5" style={{ color: "var(--cc-muted)" }} />
+                )}
+                <button
+                  type="button"
+                  aria-label={`Remove ${a.file.name}`}
+                  onClick={() => removeAttachment(i)}
+                  className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
-    </PanelCard>
+    </SettingsCard>
   );
 }
 
@@ -1128,27 +1002,28 @@ function ImprovementFeedbackCard() {
   }
 
   return (
-    <PanelCard label="Send feedback">
-      <p className="mb-3 text-[12px] leading-relaxed" style={{ color: "var(--cc-muted)" }}>
-        A feature you wish existed, an improvement idea, or anything that would make CareCliQ work better for your
-        business — this goes straight to CareCliQ. Please don't include a participant's name or other personal
-        details.
-      </p>
-      <Textarea
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-        placeholder="What would make CareCliQ better for your team?"
-        rows={4}
-        className="resize-none text-[13px]"
-        maxLength={5000}
-      />
-      <div className="mt-3 flex justify-end">
-        <Button size="sm" className="gap-1.5" onClick={handleSubmit} disabled={!description.trim() || submitting}>
-          {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Lightbulb className="h-3.5 w-3.5" />}
+    <SettingsCard
+      title="Send feedback"
+      description="A feature you wish existed, or anything that would make CareCliQ work better for your business. This goes straight to CareCliQ. Please leave out participants' names and other personal details."
+      footer={
+        <Button onClick={handleSubmit} disabled={!description.trim() || submitting}>
+          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lightbulb className="h-4 w-4" />}
           Send feedback
         </Button>
-      </div>
-    </PanelCard>
+      }
+    >
+      <SettingsField label="Your idea" htmlFor="improvement-feedback">
+        <Textarea
+          id="improvement-feedback"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="What would make CareCliQ better for your team?"
+          rows={5}
+          className="resize-y text-sm"
+          maxLength={5000}
+        />
+      </SettingsField>
+    </SettingsCard>
   );
 }
 
@@ -1296,61 +1171,47 @@ function OrganizationBrandingSection() {
       icon={ImageIcon}
     >
       {brandingGrant && <TemporaryAccessBanner grant={brandingGrant} label="Organisation branding" />}
-      <PanelCard label={translate("settings.branding.logoLabel")}>
-        <div className="flex items-center gap-4">
-          <div
-            className="h-16 w-16 rounded-xl flex items-center justify-center overflow-hidden shrink-0"
-            style={{ background: "var(--cc-soft)", border: "1px solid var(--cc-border)" }}
-          >
+      <SettingsCard title={translate("settings.branding.logoLabel")} description={translate("settings.branding.logoHint")}>
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-cc-border bg-cc-soft">
             {branding?.logo_url ? (
               <img src={branding.logo_url} alt="" className="h-full w-full object-contain" />
             ) : (
               <ImageIcon className="h-6 w-6" style={{ color: "var(--cc-muted)" }} />
             )}
           </div>
-          <div className="flex flex-col gap-2">
-            <div className="flex gap-2">
-              <Button size="sm" variant="outline" onClick={() => logoInputRef.current?.click()} disabled={uploading}>
-                {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> : <Upload className="h-3.5 w-3.5 mr-1.5" />}
-                {translate("settings.branding.uploadLogo")}
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => logoInputRef.current?.click()} disabled={uploading}>
+              {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+              {translate("settings.branding.uploadLogo")}
+            </Button>
+            {branding?.logo_url && (
+              <Button variant="ghost" onClick={handleRemoveLogo} disabled={uploading} style={{ color: "var(--cc-status-danger)" }}>
+                <Trash2 className="h-4 w-4" /> {translate("settings.branding.removeLogo")}
               </Button>
-              {branding?.logo_url && (
-                <Button size="sm" variant="ghost" onClick={handleRemoveLogo} disabled={uploading}>
-                  <Trash2 className="h-3.5 w-3.5 mr-1.5" /> {translate("settings.branding.removeLogo")}
-                </Button>
-              )}
-            </div>
-            <p className="text-[11px]" style={{ color: "var(--cc-muted)" }}>{translate("settings.branding.logoHint")}</p>
-            <input ref={logoInputRef} type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" className="hidden" onChange={handleLogoChange} />
+            )}
           </div>
+          <input ref={logoInputRef} type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" className="hidden" onChange={handleLogoChange} />
         </div>
-      </PanelCard>
+      </SettingsCard>
 
-      <PanelCard label={translate("settings.branding.identityLabel")}>
-        <div className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="brand-display-name" className="text-[12px] font-medium" style={{ color: "var(--cc-text)" }}>
-              {translate("settings.branding.displayName")}
-            </Label>
+      <SettingsCard title={translate("settings.branding.identityLabel")}>
+        <div className="grid max-w-3xl gap-4 sm:grid-cols-2">
+          <SettingsField label={translate("settings.branding.displayName")} htmlFor="brand-display-name" hint={translate("settings.branding.displayNameHint")}>
             <Input
               id="brand-display-name"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder={translate("settings.branding.displayNamePlaceholder")}
             />
-            <p className="text-[11px]" style={{ color: "var(--cc-muted)" }}>{translate("settings.branding.displayNameHint")}</p>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="brand-accent-color" className="text-[12px] font-medium" style={{ color: "var(--cc-text)" }}>
-              {translate("settings.branding.accentColor")}
-            </Label>
+          </SettingsField>
+          <SettingsField label={translate("settings.branding.accentColor")} htmlFor="brand-accent-color" hint={translate("settings.branding.accentColorHint")}>
             <div className="flex items-center gap-2">
               <input
                 type="color"
                 value={/^#[0-9a-fA-F]{6}$/.test(accentColor) ? accentColor : "#E8457A"}
                 onChange={(e) => setAccentColor(e.target.value)}
-                className="h-9 w-12 rounded-md border cursor-pointer"
-                style={{ borderColor: "var(--cc-border)" }}
+                className="h-9 w-11 shrink-0 cursor-pointer rounded-md border border-cc-border bg-cc-surface p-1"
                 aria-label={translate("settings.branding.accentColor")}
               />
               <Input
@@ -1361,46 +1222,41 @@ function OrganizationBrandingSection() {
                 className="max-w-[140px]"
               />
             </div>
-            <p className="text-[11px]" style={{ color: "var(--cc-muted)" }}>{translate("settings.branding.accentColorHint")}</p>
-          </div>
+          </SettingsField>
         </div>
-      </PanelCard>
-
-      <StickyActionBar visible={identityDirty} saving={saving} onSave={handleSave} onCancel={handleCancelIdentity} />
+      </SettingsCard>
 
       {orgAbbrev === null && (user?.role === "managing_director" || brandingGrant) && (
-        <PanelCard label="Organisation abbreviation">
-          <div className="space-y-1.5">
-            <p className="text-[11px]" style={{ color: "var(--cc-muted)" }}>
-              4 letters, unique to your organisation — used in every staff member's employee ID
-              (e.g. SW003HARV). This can only be set once.
-            </p>
+        <SettingsCard
+          title="Organisation abbreviation"
+          description="4 letters, unique to your organisation, used in every staff member's employee ID (e.g. SW003HARV). This can only be set once."
+        >
+          <SettingsField
+            label="Abbreviation"
+            htmlFor="org-abbrev"
+            error={abbrevCheck === "taken" ? "That abbreviation is already taken. Try another." : undefined}
+            hint={abbrevCheck === "available" ? "Available" : abbrevCheck === "checking" ? "Checking..." : undefined}
+          >
             <div className="flex items-center gap-2">
               <Input
+                id="org-abbrev"
                 value={abbrevInput}
                 onChange={(e) => setAbbrevInput(e.target.value.toUpperCase().slice(0, 4))}
                 placeholder="HARV"
-                className="max-w-[140px]"
+                className="max-w-[140px] uppercase tracking-wider"
               />
-              <Button
-                size="sm"
-                onClick={handleSaveAbbrev}
-                disabled={abbrevCheck !== "available" || savingAbbrev}
-              >
-                {savingAbbrev ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> : null}
+              <Button onClick={handleSaveAbbrev} disabled={abbrevCheck !== "available" || savingAbbrev}>
+                {savingAbbrev && <Loader2 className="h-4 w-4 animate-spin" />}
                 Save
               </Button>
             </div>
-            {abbrevCheck === "taken" && (
-              <p className="text-[11px] font-medium" style={{ color: "#DC2626" }}>
-                That abbreviation is already taken — try another.
-              </p>
-            )}
-          </div>
-        </PanelCard>
+          </SettingsField>
+        </SettingsCard>
       )}
 
       <NavLayoutCard />
+
+      <StickyActionBar visible={identityDirty} saving={saving} onSave={handleSave} onCancel={handleCancelIdentity} />
     </Section>
   );
 }
@@ -1915,14 +1771,6 @@ export default function Settings() {
     setPhysicalExamSessionTypes(DEFAULT_PHYSICAL_TYPES);
   };
 
-  // -- Loading overlay --------------------------------------------------------
-  const LoadingRow = () => (
-    <div className="flex items-center gap-2 text-[13px] py-4" style={{ color: "var(--cc-muted)" }}>
-      <Loader2 className="h-4 w-4 animate-spin" />
-      <span>{translate("settings.loading")}</span>
-    </div>
-  );
-
   // -- Render -----------------------------------------------------------------
   return (
     <div className="mx-auto flex min-h-full w-full max-w-[1760px] min-w-0 flex-col gap-4 pb-8">
@@ -1948,162 +1796,143 @@ export default function Settings() {
             description={translate("settings.account.subtitle")}
             icon={User}
           >
-            <div className="grid min-w-0 gap-4 xl:grid-cols-2 xl:items-start">
-            {/* Personal details card */}
-            <PanelCard label={translate("settings.practitioner.label")}>
+            {/* Personal details */}
+            <SettingsCard title={translate("settings.practitioner.label")} description={translate("settings.practitioner.hint")}>
               {isLoadingSettings ? (
-                <LoadingRow />
+                <SettingsLoading label={translate("settings.loading")} />
               ) : (
                 <div className="space-y-5">
-                  <p className="text-[12px] leading-relaxed" style={{ color: "var(--cc-muted)" }}>
-                    {translate("settings.practitioner.hint")}
-                  </p>
-
                   <ProfilePhotoUpload cropCircle />
-
-                  <dl className="divide-y divide-cc-border rounded-lg border border-cc-border text-sm">
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-4 py-3">
-                      <dt style={{ color: "var(--cc-muted)" }}>{translate("profile.email")}</dt>
-                      <dd className="min-w-0 break-all text-right font-medium" style={{ color: "var(--cc-text)" }}>
-                        {user?.email || "N/A"}
-                        <span className="ml-2 text-xs font-normal" style={{ color: "var(--cc-muted)" }}>{translate("settings.practitioner.fromAccount")}</span>
-                      </dd>
-                    </div>
-                    {employeeId && (
-                      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-4 py-3">
-                        <dt style={{ color: "var(--cc-muted)" }}>Employee ID</dt>
-                        <dd className="font-medium tabular-nums tracking-wide" style={{ color: "var(--cc-text)" }}>{employeeId}</dd>
-                      </div>
-                    )}
-                  </dl>
-
-                  <div className={cn("grid grid-cols-1 gap-4", !isMD && "sm:grid-cols-2")}>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="pract-name" className="text-[12px] font-medium" style={{ color: "var(--cc-text)" }}>{translate("settings.practitioner.fullName")}</Label>
+                  <div className="grid max-w-3xl gap-4 sm:grid-cols-2">
+                    <SettingsField label={translate("settings.practitioner.fullName")} htmlFor="pract-name">
                       <Input
                         id="pract-name"
                         value={practName}
                         onChange={(e) => setPractName(e.target.value)}
                         placeholder="e.g. Jane Smith"
-                        className="rounded-lg"
                       />
-                    </div>
+                    </SettingsField>
                     {!isMD && (
-                      <div className="space-y-1.5">
-                        <Label htmlFor="pract-credentials" className="text-[12px] font-medium" style={{ color: "var(--cc-text)" }}>{translate("settings.practitioner.credentials")}</Label>
+                      <SettingsField label={translate("settings.practitioner.credentials")} htmlFor="pract-credentials">
                         <Input
                           id="pract-credentials"
                           value={practCredentials}
                           onChange={(e) => setPractCredentials(e.target.value)}
                           placeholder="e.g. RN, B.Sc. Nursing"
-                          className="rounded-lg"
                         />
-                      </div>
+                      </SettingsField>
+                    )}
+                    <SettingsField label={translate("profile.email")} htmlFor="pract-email" hint={translate("settings.practitioner.fromAccount")}>
+                      <Input id="pract-email" value={user?.email || ""} readOnly disabled />
+                    </SettingsField>
+                    {employeeId && (
+                      <SettingsField label="Employee ID" htmlFor="pract-employee-id" hint="Set automatically. It can't be changed.">
+                        <Input id="pract-employee-id" value={employeeId} readOnly disabled className="tabular-nums tracking-wide" />
+                      </SettingsField>
                     )}
                   </div>
                 </div>
               )}
-            </PanelCard>
+            </SettingsCard>
 
-
-
-            {/* Password card */}
-            <PanelCard label={translate("settings.password.label")}>
-              {canChangeOwnPassword ? (
-                <form onSubmit={(e) => void handleChangePassword(e)} className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="space-y-1.5 sm:col-span-2">
-                      <Label htmlFor="current-password" className="text-[12px] font-medium" style={{ color: "var(--cc-text)" }}>{translate("profile.currentPassword")}</Label>
-                      <PasswordInput id="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="rounded-lg" autoComplete="current-password" />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="new-password" className="text-[12px] font-medium" style={{ color: "var(--cc-text)" }}>{translate("profile.newPassword")}</Label>
-                      <PasswordInput id="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="rounded-lg" autoComplete="new-password" />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="confirm-password" className="text-[12px] font-medium" style={{ color: "var(--cc-text)" }}>{translate("profile.confirmPassword")}</Label>
-                      <PasswordInput id="confirm-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="rounded-lg" autoComplete="new-password" />
-                    </div>
-                  </div>
-                  <p className="text-[11px]" style={{ color: "var(--cc-muted)" }}>{translate("profile.passwordPolicyHint")}</p>
-                  <div className="flex justify-end">
-                    <Button type="submit" size="sm" disabled={isChangingPassword || !currentPassword || !newPassword || !confirmPassword} className="gap-1.5 min-w-[150px]">
-                      {isChangingPassword ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <LockKeyhole className="h-3.5 w-3.5" />}
+            {/* Password */}
+            {canChangeOwnPassword ? (
+              <form onSubmit={(e) => void handleChangePassword(e)}>
+                <SettingsCard
+                  title={translate("settings.password.label")}
+                  description={translate("profile.passwordPolicyHint")}
+                  footer={
+                    <Button type="submit" disabled={isChangingPassword || !currentPassword || !newPassword || !confirmPassword}>
+                      {isChangingPassword ? <Loader2 className="h-4 w-4 animate-spin" /> : <LockKeyhole className="h-4 w-4" />}
                       {translate("profile.updatePassword")}
                     </Button>
+                  }
+                >
+                  <div className="grid max-w-3xl gap-4 sm:grid-cols-2">
+                    <SettingsField label={translate("profile.currentPassword")} htmlFor="current-password">
+                      <PasswordInput id="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} autoComplete="current-password" />
+                    </SettingsField>
+                    <div className="hidden sm:block" aria-hidden />
+                    <SettingsField label={translate("profile.newPassword")} htmlFor="new-password">
+                      <PasswordInput id="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" />
+                    </SettingsField>
+                    <SettingsField
+                      label={translate("profile.confirmPassword")}
+                      htmlFor="confirm-password"
+                      error={confirmPassword && newPassword && confirmPassword !== newPassword ? translate("profile.passwordsNoMatch") : undefined}
+                    >
+                      <PasswordInput id="confirm-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="new-password" />
+                    </SettingsField>
                   </div>
-                </form>
-              ) : (
-                <div className="rounded-xl p-4" style={{ background: "var(--cc-soft)" }}>
-                  <p className="text-[13px]" style={{ color: "var(--cc-muted)" }}>{translate("profile.passwordResetPolicyHint")}</p>
+                </SettingsCard>
+              </form>
+            ) : (
+              <SettingsCard
+                title={translate("settings.password.label")}
+                description={translate("profile.passwordResetPolicyHint")}
+                footer={
                   <Button
                     type="button"
-                    size="sm"
-                    className="mt-3 gap-1.5"
                     onClick={() => void handleRequestPasswordReset()}
                     disabled={isRequestingReset || resetRequested}
                   >
-                    {isRequestingReset ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <LockKeyhole className="h-3.5 w-3.5" />}
+                    {isRequestingReset ? <Loader2 className="h-4 w-4 animate-spin" /> : <LockKeyhole className="h-4 w-4" />}
                     {resetRequested ? translate("profile.passwordResetAlreadyRequested") : translate("profile.requestPasswordReset")}
                   </Button>
-                </div>
-              )}
-            </PanelCard>
+                }
+              />
+            )}
 
-            </div>
-            <StickyActionBar visible={practDirty} saving={isSavingPract} onSave={handleSavePractitioner} onCancel={handleCancelPractitioner} />
-
-            {/* Signature card */}
-            <PanelCard label={translate("settings.signature.label")}>
+            {/* Signature */}
+            <SettingsCard
+              title={translate("settings.signature.label")}
+              description="Appears in the sign-off block of every exported PDF audit report. Saved to your account and kept on this device for offline use."
+            >
               {isLoadingSettings ? (
-                <LoadingRow />
+                <SettingsLoading label={translate("settings.loading")} />
               ) : (
-                <div className="space-y-5">
+                <div className="max-w-2xl space-y-4">
                   {savedSignature && (
-                    <div className="rounded-xl p-4" style={{ background: "rgba(22,163,74,0.07)", border: "1px solid rgba(22,163,74,0.2)" }}>
-                      <div className="flex items-center justify-between mb-3">
-                        <span className="text-[12px] font-semibold flex items-center gap-1.5" style={{ color: "#16A34A" }}>
-                          <Check className="h-3.5 w-3.5" /> {translate("settings.signature.saved")}
-                        </span>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 text-xs text-red-600 hover:text-red-700 hover:bg-red-50 gap-1"
-                          onClick={handleClear}
-                          disabled={isSaving}
-                        >
-                          <Trash2 className="h-3 w-3" /> {translate("common.remove")}
-                        </Button>
-                      </div>
-                      <div className="bg-white rounded-xl p-3 flex items-center justify-center h-20" style={{ border: "1px solid rgba(22,163,74,0.15)" }}>
+                    <div className="flex flex-wrap items-center gap-4 rounded-lg border border-cc-border p-3">
+                      <div className="flex h-16 w-48 items-center justify-center rounded-md bg-white p-2">
                         <img src={savedSignature} alt="Saved signature" className="max-h-full max-w-full object-contain" />
                       </div>
+                      <SettingsTag tone="good"><Check className="h-3 w-3" /> {translate("settings.signature.saved")}</SettingsTag>
+                      <Button
+                        variant="ghost"
+                        className="ml-auto"
+                        style={{ color: "var(--cc-status-danger)" }}
+                        onClick={handleClear}
+                        disabled={isSaving}
+                      >
+                        <Trash2 className="h-4 w-4" /> {translate("common.remove")}
+                      </Button>
                     </div>
                   )}
 
                   <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "draw" | "upload")}>
-                    <TabsList className="w-full rounded-lg h-9">
-                      <TabsTrigger value="draw" className="flex-1 gap-1.5 text-xs">
-                        <PenLine className="h-3.5 w-3.5" /> {translate("settings.signature.draw")}
+                    <TabsList className="h-9">
+                      <TabsTrigger value="draw" className="gap-1.5 px-4">
+                        <PenLine className="h-4 w-4" /> {translate("settings.signature.draw")}
                       </TabsTrigger>
-                      <TabsTrigger value="upload" className="flex-1 gap-1.5 text-xs">
-                        <Upload className="h-3.5 w-3.5" /> {translate("settings.signature.upload")}
+                      <TabsTrigger value="upload" className="gap-1.5 px-4">
+                        <Upload className="h-4 w-4" /> {translate("settings.signature.upload")}
                       </TabsTrigger>
                     </TabsList>
 
-                    <TabsContent value="draw" className="space-y-3 mt-4">
-                      <p className="text-[12px] leading-relaxed" style={{ color: "var(--cc-muted)" }}>
-                        Draw your signature using your mouse, stylus, or finger on a touchscreen.
+                    <TabsContent value="draw" className="mt-4 space-y-3">
+                      <p className="text-[13px] text-cc-muted">
+                        Sign with your mouse, a stylus, or your finger on a touchscreen.
                       </p>
                       <div
-                        className={cn("rounded-xl border-2 border-dashed overflow-hidden cursor-crosshair bg-white transition-colors")}
-                        style={{ borderColor: hasDrawing ? "var(--cc-plum)" : "var(--cc-border)", touchAction: "none" }}
+                        className="cursor-crosshair overflow-hidden rounded-lg border border-dashed bg-white transition-colors"
+                        style={{ borderColor: hasDrawing ? "var(--cc-brand-purple)" : "var(--cc-border)", touchAction: "none" }}
                       >
                         <canvas
                           ref={canvasRef}
                           width={560}
                           height={160}
-                          className="w-full block"
+                          className="block w-full"
                           style={{ touchAction: "none" }}
                           onMouseDown={startDrawing}
                           onMouseMove={draw}
@@ -2115,56 +1944,52 @@ export default function Settings() {
                         />
                       </div>
                       <div className="flex gap-2">
-                        <Button variant="outline" size="sm" className="gap-1.5" onClick={clearCanvas} disabled={!hasDrawing}>
-                          <RotateCcw className="h-3.5 w-3.5" /> {translate("settings.signature.clear")}
+                        <Button variant="outline" onClick={clearCanvas} disabled={!hasDrawing}>
+                          <RotateCcw className="h-4 w-4" /> {translate("settings.signature.clear")}
                         </Button>
-                        <Button size="sm" className="gap-1.5 ml-auto" onClick={saveDrawn} disabled={!hasDrawing || isSaving || isLoadingSettings}>
-                          {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                        <Button className="ml-auto" onClick={saveDrawn} disabled={!hasDrawing || isSaving || isLoadingSettings}>
+                          {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                           {translate("settings.signature.save")}
                         </Button>
                       </div>
                     </TabsContent>
 
-                    <TabsContent value="upload" className="space-y-3 mt-4">
-                      <p className="text-[12px] leading-relaxed" style={{ color: "var(--cc-muted)" }}>
-                        Upload a PNG or JPG of your handwritten signature. Scan on a white background for best results. Max 2 MB.
-                      </p>
-                      <div
-                        className="rounded-xl border-2 border-dashed flex flex-col items-center justify-center py-8 cursor-pointer transition-colors bg-white hover:bg-[var(--cc-soft)]"
-                        style={{ borderColor: uploadPreview ? "var(--cc-plum)" : "var(--cc-border)" }}
+                    <TabsContent value="upload" className="mt-4 space-y-3">
+                      <button
+                        type="button"
+                        className="flex w-full flex-col items-center justify-center rounded-lg border border-dashed bg-cc-surface py-8 transition-colors hover:bg-cc-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cc-plum"
+                        style={{ borderColor: uploadPreview ? "var(--cc-brand-purple)" : "var(--cc-border)" }}
                         onClick={() => fileInputRef.current?.click()}
                       >
                         {uploadPreview ? (
-                          <img src={uploadPreview} alt="Signature preview" className="max-h-24 max-w-full object-contain" />
+                          <img src={uploadPreview} alt="Signature preview" className="max-h-24 max-w-full rounded bg-white object-contain" />
                         ) : (
                           <>
-                            <ImageIcon className="h-8 w-8 mb-2" style={{ color: "var(--cc-border)" }} />
-                            <span className="text-[13px]" style={{ color: "var(--cc-muted)" }}>Click to upload a signature image</span>
-                            <span className="text-[11px] mt-1" style={{ color: "var(--cc-muted)" }}>PNG or JPG, max 2 MB</span>
+                            <Upload className="mb-2 h-6 w-6" style={{ color: "var(--cc-muted)" }} />
+                            <span className="text-sm font-medium text-cc-text">Choose a signature image</span>
+                            <span className="mt-1 text-xs text-cc-muted">PNG or JPG on a white background, up to 2 MB</span>
                           </>
                         )}
-                      </div>
-                      <input ref={fileInputRef} type="file" accept="image/png,image/jpeg" title="Upload profile photo (PNG or JPG, max 2 MB)" className="hidden" onChange={handleFileChange} />
+                      </button>
+                      <input ref={fileInputRef} type="file" accept="image/png,image/jpeg" title="Upload signature (PNG or JPG, max 2 MB)" className="hidden" onChange={handleFileChange} />
                       <div className="flex gap-2">
                         {uploadPreview && (
-                          <Button variant="outline" size="sm" className="gap-1.5" onClick={() => { setUploadPreview(null); if (fileInputRef.current) fileInputRef.current.value = ""; }}>
-                            <RotateCcw className="h-3.5 w-3.5" /> Reset
+                          <Button variant="outline" onClick={() => { setUploadPreview(null); if (fileInputRef.current) fileInputRef.current.value = ""; }}>
+                            <RotateCcw className="h-4 w-4" /> Choose another
                           </Button>
                         )}
-                        <Button size="sm" className="gap-1.5 ml-auto" onClick={saveUploaded} disabled={!uploadPreview || isSaving || isLoadingSettings}>
-                          {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                        <Button className="ml-auto" onClick={saveUploaded} disabled={!uploadPreview || isSaving || isLoadingSettings}>
+                          {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                           {translate("settings.signature.save")}
                         </Button>
                       </div>
                     </TabsContent>
                   </Tabs>
-
-                  <div className="pt-2 border-t text-[11px] leading-relaxed" style={{ borderColor: "var(--cc-border)", color: "var(--cc-muted)" }}>
-                    Signatures are synced to the server and cached locally for offline access. They appear in the sign-off block of every exported PDF audit report.
-                  </div>
                 </div>
               )}
-            </PanelCard>
+            </SettingsCard>
+
+            <StickyActionBar visible={practDirty} saving={isSavingPract} onSave={handleSavePractitioner} onCancel={handleCancelPractitioner} />
           </Section>
         )}
 
@@ -2201,47 +2026,38 @@ export default function Settings() {
             {/* Organisation-level details — what invoices, agreements and NDIA
                 claims actually print. The old form saved ABN to the user's own
                 profile, where no document ever read it. */}
-            <PanelCard label="Organisation details">
-              <p className="-mt-2 mb-4 text-[12px]" style={{ color: "var(--cc-muted)" }}>
-                Printed on invoices and service agreements, and sent with NDIA claims.
-              </p>
-              <OrganisationDetailsCard profileAbn={providerPristine.abn} />
-            </PanelCard>
+            <OrganisationDetailsCard profileAbn={providerPristine.abn} />
 
             {/* How strictly shifts are held to each participant's service
                 agreement at rostering and verification (migration 239). */}
-            <PanelCard label="Shifts outside the service agreement">
-              <AgreementCheckCard />
-            </PanelCard>
+            <AgreementCheckCard />
 
             {/* Single-office timezone picker — hidden once a second branch
                 exists, since multi-office providers manage this from the
                 Branches screen instead (Settings → Branches). */}
             {!branchesMulti && (
-              <PanelCard label="Business location">
+              <SettingsCard
+                title="Business location"
+                description="Sets the timezone your organisation runs on: shift times, billing periods and &quot;today&quot; all follow it."
+                footer={locationDirty ? (
+                  <>
+                    <Button variant="outline" onClick={() => headOffice && setLocationState(headOffice.state)}>Cancel</Button>
+                    <Button disabled={savingLocation} onClick={handleSaveLocation}>
+                      {savingLocation && <Loader2 className="h-4 w-4 animate-spin" />}
+                      Save
+                    </Button>
+                  </>
+                ) : undefined}
+              >
                 {branchesLoading ? (
-                  <LoadingRow />
+                  <SettingsLoading label={translate("settings.loading")} />
                 ) : (
-                  <div className="space-y-1.5 max-w-sm">
-                    <Label htmlFor="business-state" className="text-[12px] font-medium" style={{ color: "var(--cc-text)" }}>State</Label>
+                  <SettingsField label="State" htmlFor="business-state" className="max-w-sm">
                     <BranchStateSelect id="business-state" value={locationState} onChange={setLocationState} states={branchStates} />
-                    <p className="text-[12px]" style={{ color: "var(--cc-muted)" }}>
-                      Sets the timezone your organisation runs on — shift times, billing periods, and "today" are all based on this.
-                      Setting up separate offices with different timezones comes later, in Branches.
-                    </p>
-                    {locationDirty && (
-                      <div className="flex gap-2 pt-1">
-                        <Button variant="outline" size="sm" className="rounded-lg" onClick={() => headOffice && setLocationState(headOffice.state)}>Cancel</Button>
-                        <Button size="sm" className="rounded-lg" disabled={savingLocation} onClick={handleSaveLocation}>
-                          {savingLocation ? "Saving…" : "Save"}
-                        </Button>
-                      </div>
-                    )}
-                  </div>
+                  </SettingsField>
                 )}
-              </PanelCard>
+              </SettingsCard>
             )}
-
           </Section>
         )}
 
@@ -2252,49 +2068,43 @@ export default function Settings() {
             description={translate("settings.defaults.subtitle")}
             icon={Settings2}
           >
-            <PanelCard label={translate("settings.defaults.duration")}>
-              {isLoadingSettings ? (
-                <LoadingRow />
-              ) : (
-                <div className="space-y-1.5">
-                  <Label htmlFor="default-duration" className="text-[12px] font-medium" style={{ color: "var(--cc-text)" }}>
-                    Default Duration <span className="font-normal" style={{ color: "var(--cc-muted)" }}>(minutes)</span>
-                  </Label>
-                  <Input
-                    id="default-duration"
-                    type="number"
-                    min={1}
-                    max={480}
-                    value={defaultDuration}
-                    onChange={(e) => setDefaultDuration(e.target.value)}
-                    placeholder="60"
-                    className="max-w-[120px] rounded-lg"
-                  />
-                  <p className="text-[12px]" style={{ color: "var(--cc-muted)" }}>Used as the planned duration when creating sessions</p>
-                </div>
-              )}
-            </PanelCard>
-
-            <PanelCard label={translate("settings.defaults.automation")}>
-              {isLoadingSettings ? (
-                <LoadingRow />
-              ) : (
-                <div className="divide-y" style={{ borderColor: "var(--cc-border)" }}>
-                  <SettingRow
-                    title="Auto-start timer"
-                    description="Timer starts automatically when you open the session page, so you never forget to start it."
-                    checked={autoStartTimer}
-                    onCheckedChange={setAutoStartTimer}
-                  />
-                  <SettingRow
-                    title="Enable voice dictation"
-                    description="Voice recording is activated by default when a session starts, ready to capture notes hands-free."
-                    checked={enableVoice}
-                    onCheckedChange={setEnableVoice}
-                  />
-                </div>
-              )}
-            </PanelCard>
+            {isLoadingSettings ? (
+              <SettingsCard><SettingsLoading label={translate("settings.loading")} /></SettingsCard>
+            ) : (
+              <SettingsCard flush>
+                <SettingsRow
+                  title={<label htmlFor="default-duration">Default duration</label>}
+                  description="Used as the planned length when you create a session."
+                  control={
+                    <div className="flex items-center gap-2">
+                      <Input
+                        id="default-duration"
+                        type="number"
+                        min={1}
+                        max={480}
+                        value={defaultDuration}
+                        onChange={(e) => setDefaultDuration(e.target.value)}
+                        placeholder="60"
+                        className="w-20 text-right tabular-nums"
+                      />
+                      <span className="text-[13px] text-cc-muted">min</span>
+                    </div>
+                  }
+                />
+                <SettingRow
+                  title="Auto-start timer"
+                  description="The timer starts when you open the session page, so you never forget to start it."
+                  checked={autoStartTimer}
+                  onCheckedChange={setAutoStartTimer}
+                />
+                <SettingRow
+                  title="Voice dictation on by default"
+                  description="Voice recording is ready when a session starts, so you can capture notes hands-free."
+                  checked={enableVoice}
+                  onCheckedChange={setEnableVoice}
+                />
+              </SettingsCard>
+            )}
 
             <StickyActionBar visible={defaultsDirty} saving={isSavingDefaults} onSave={handleSaveDefaults} onCancel={handleCancelDefaults} />
           </Section>
@@ -2307,133 +2117,94 @@ export default function Settings() {
             description={translate("settings.compliance.subtitle")}
             icon={ShieldCheck}
           >
-            <PanelCard label={translate("settings.compliance.required")}>
-              {isLoadingSettings ? (
-                <LoadingRow />
-              ) : (
-                <div className="divide-y" style={{ borderColor: "var(--cc-border)" }}>
+            {isLoadingSettings ? (
+              <SettingsCard><SettingsLoading label={translate("settings.loading")} /></SettingsCard>
+            ) : (
+              <>
+                <SettingsCard
+                  title={translate("settings.compliance.required")}
+                  description="When a rule is on, Approve & Save is blocked with a clear message until it's met. The built-in NDIS checks (participant, duration, activities, notes, photos and goals) always run as well."
+                  flush
+                >
                   <SettingRow
                     title="Require activity log"
-                    description="At least one support activity must be logged during the session before it can be approved."
+                    description="At least one support activity must be logged before the session can be approved."
                     checked={requireActivity}
                     onCheckedChange={setRequireActivity}
                   />
                   <SettingRow
                     title="Require clinical notes"
-                    description="Clinical notes must be completed and contain substantive content before the session can be approved."
+                    description="Clinical notes must be filled in with real content before the session can be approved."
                     checked={requireNotes}
                     onCheckedChange={setRequireNotes}
                   />
                   <SettingRow
                     title="Require session duration"
-                    description="The session timer must have been run and record a duration greater than zero before approval."
+                    description="The session timer must have run and recorded more than zero minutes."
                     checked={requireDuration}
                     onCheckedChange={setRequireDuration}
                   />
-                </div>
-              )}
-            </PanelCard>
+                </SettingsCard>
 
-            <PanelCard label={translate("settings.compliance.physicalExam")}>
-              {isLoadingSettings ? (
-                <LoadingRow />
-              ) : (
-                <div className="space-y-4">
-                  <p className="text-[12px] leading-relaxed" style={{ color: "var(--cc-text)" }}>
-                    When a session's type matches one of the names below, the compliance engine will warn if no body examination markers have been recorded.
-                    Names are matched case-insensitively. This list <strong>replaces</strong> the built-in defaults. Leave it empty to keep using the built-in set (physiotherapy, OT, therapy, rehab, etc.).
-                  </p>
-
-                  {/* Current list */}
-                  {physicalExamSessionTypes.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5">
-                      {physicalExamSessionTypes.map((type, i) => (
-                        <span
-                          key={i}
-                          className="inline-flex items-center gap-1 rounded-full text-[12px] font-medium px-2.5 py-1"
-                          style={{ background: "var(--cc-plum-soft)", color: "var(--cc-plum)", border: "1px solid var(--cc-plum-border)" }}
-                        >
-                          {type}
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveSessionType(i)}
-                            className="ml-0.5 hover:text-red-500 transition-colors" style={{ color: "var(--cc-plum)" }}
-                            aria-label={`Remove ${type}`}
+                <SettingsCard
+                  title={translate("settings.compliance.physicalExam")}
+                  description="If a session's type matches one of these names (any capitalisation), you'll be warned when no body examination markers are recorded. Your list replaces the built-in one; leave it empty to keep the built-in set."
+                  footer={
+                    <Button variant="ghost" onClick={handleResetToDefaults}>
+                      <RotateCcw className="h-4 w-4" /> Reset to built-in list
+                    </Button>
+                  }
+                >
+                  <div className="max-w-2xl space-y-3">
+                    {physicalExamSessionTypes.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {physicalExamSessionTypes.map((type, i) => (
+                          <span
+                            key={i}
+                            className="inline-flex items-center gap-1 rounded-md border border-cc-border bg-cc-soft py-1 pl-2.5 pr-1 text-[13px] text-cc-text"
                           >
-                            <X className="h-3 w-3" />
-                          </button>
-                        </span>
-                      ))}
+                            {type}
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveSessionType(i)}
+                              className="flex h-5 w-5 items-center justify-center rounded text-cc-muted transition-colors hover:bg-cc-border hover:text-cc-text"
+                              aria-label={`Remove ${type}`}
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="flex items-center gap-2 text-[13px] text-cc-muted">
+                        <Info className="h-4 w-4 shrink-0" />
+                        Using the built-in list (physiotherapy, OT, therapy, rehab and similar).
+                      </p>
+                    )}
+
+                    <div className="flex gap-2">
+                      <Input
+                        aria-label="Add a session type"
+                        value={newSessionType}
+                        onChange={(e) => setNewSessionType(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") { e.preventDefault(); handleAddSessionType(); }
+                        }}
+                        placeholder="e.g. hydrotherapy"
+                        className="flex-1"
+                      />
+                      <Button
+                        variant="outline"
+                        className="shrink-0"
+                        onClick={handleAddSessionType}
+                        disabled={!newSessionType.trim()}
+                      >
+                        <Plus className="h-4 w-4" /> Add
+                      </Button>
                     </div>
-                  ) : (
-                    <div className="flex items-center gap-2 text-[12px] rounded-xl px-3 py-2.5 border border-dashed"
-                      style={{ color: "var(--cc-muted)", background: "var(--cc-soft)", borderColor: "var(--cc-border)" }}>
-                      <Info className="h-3.5 w-3.5 shrink-0" />
-                      <span>No custom types saved. The built-in defaults (physiotherapy, OT, therapy, rehab…) are used.</span>
-                    </div>
-                  )}
-
-                  {/* Add new type */}
-                  <div className="flex gap-2">
-                    <Input
-                      value={newSessionType}
-                      onChange={(e) => setNewSessionType(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") { e.preventDefault(); handleAddSessionType(); }
-                      }}
-                      placeholder="e.g. hydrotherapy, support coordination…"
-                      className="rounded-lg text-sm flex-1"
-                    />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="gap-1.5 shrink-0"
-                      onClick={handleAddSessionType}
-                      disabled={!newSessionType.trim()}
-                    >
-                      <Plus className="h-3.5 w-3.5" /> Add
-                    </Button>
                   </div>
-
-                  {/* Reset to defaults helper */}
-                  <div className="flex items-center justify-between pt-1 border-t" style={{ borderColor: "var(--cc-border)" }}>
-                    <p className="text-[12px]" style={{ color: "var(--cc-muted)" }}>
-                      Reset to restore the standard built-in list
-                    </p>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-[12px] gap-1 hover:text-[var(--cc-text)]"
-                      style={{ color: "var(--cc-text)" }}
-                      onClick={handleResetToDefaults}
-                    >
-                      <RotateCcw className="h-3 w-3" /> Reset to defaults
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </PanelCard>
-
-            {!isLoadingSettings && (
-              <div
-                className="rounded-2xl p-4 text-[12px] leading-relaxed space-y-2"
-                style={{
-                  background: "var(--cc-soft)",
-                  border: "1px solid var(--cc-border)",
-                  borderLeft: "3px solid var(--cc-plum)",
-                }}
-              >
-                <p className="font-bold text-[13px]" style={{ color: "var(--cc-text)" }}>How compliance requirements work</p>
-                <p style={{ color: "var(--cc-text)" }}>
-                  These toggles add enforcement gates on top of the built-in NDIS compliance scoring. When a rule is enabled, the
-                  Approve &amp; Save action is blocked with a clear message if the requirement is not met. The gate fires before the session
-                  review modal opens, so practitioners are prompted to complete the missing documentation immediately.
-                </p>
-                <p style={{ color: "var(--cc-text)" }}>
-                  The built-in engine always runs regardless of these toggles and tracks participant linkage, duration, activities, clinical notes,
-                  photo evidence, and goal linkage.
-                </p>
-              </div>
+                </SettingsCard>
+              </>
             )}
 
             <StickyActionBar visible={complianceDirty} saving={isSavingCompliance} onSave={handleSaveCompliance} onCancel={handleCancelCompliance} />
@@ -2442,7 +2213,9 @@ export default function Settings() {
 
         {/* -- Accessibility section ------------------------------------------- */}
         {activeSection === "accessibility" && (
-          <AccessibilityPanel showHeader={false} />
+          <Section title={translate("settings.nav.accessibility")} description="Text size, colours and language. Changes apply straight away on this account.">
+            <AccessibilityPanel showHeader={false} />
+          </Section>
         )}
 
         {/* -- Privacy & data section ------------------------------------------ */}
@@ -2452,7 +2225,7 @@ export default function Settings() {
             description={translate("settings.privacy.subtitle")}
             icon={Shield}
           >
-            {(isCoordinator || isMD) && <div className="mb-4"><VoiceTranscriptionCard /></div>}
+            {(isCoordinator || isMD) && <VoiceTranscriptionCard />}
             <WorkerPrivacy showHeader={false} onManageSubscription={isMD ? () => setActiveSection("billing") : undefined} />
           </Section>
         )}

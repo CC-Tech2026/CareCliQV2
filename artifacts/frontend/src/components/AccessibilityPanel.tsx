@@ -1,13 +1,34 @@
 import { useState } from "react";
-import { Accessibility, Globe, Loader2, Moon, Sun, Type } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { Loader2, Moon, Sun } from "lucide-react";
+import { SettingsCard, SettingsRow } from "@/components/settings/SettingsKit";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAccessibility } from "@/contexts/AccessibilityContext";
 import type { AppLanguage, FontSize, ThemeMode } from "@/services/accessibilityService";
-import { BORDER, MUTED, PLUM, TEXT } from "@/lib/shift-utils";
+import { MUTED, PLUM, TEXT } from "@/lib/shift-utils";
+
+/** One option in a radiogroup: outlined, with the selected one ringed in CareCliQ Purple. */
+function Choice({ selected, disabled, onClick, children }: { selected: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      disabled={disabled}
+      onClick={onClick}
+      className="inline-flex min-h-11 md:min-h-9 items-center justify-center gap-2 whitespace-normal rounded-md border px-3 py-1.5 text-sm font-medium transition-colors hover:bg-cc-soft disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cc-plum"
+      style={{
+        borderColor: selected ? "var(--cc-brand-purple)" : "var(--cc-border)",
+        boxShadow: selected ? "0 0 0 1px var(--cc-brand-purple)" : undefined,
+        background: selected ? "var(--cc-brand-purple-soft)" : "var(--cc-surface)",
+        color: selected ? "var(--cc-brand-purple)" : "var(--cc-text)",
+      }}
+    >
+      {children}
+    </button>
+  );
+}
 
 const FONT_OPTIONS: { id: FontSize; labelKey: string }[] = [
   { id: "small", labelKey: "accessibility.font.small" },
@@ -79,7 +100,7 @@ export function AccessibilityPanel({ showHeader = true }: { showHeader?: boolean
   }
 
   return (
-    <div className={`w-full min-w-0 space-y-5 text-safe ${showHeader ? "pb-24" : "pb-2"}`}>
+    <div className={`w-full min-w-0 space-y-4 text-safe ${showHeader ? "pb-24" : "pb-2"}`}>
       {showHeader && (
         <header>
           <p className="text-xs font-black uppercase tracking-wider" style={{ color: PLUM }}>
@@ -94,160 +115,86 @@ export function AccessibilityPanel({ showHeader = true }: { showHeader?: boolean
         </header>
       )}
 
-      <div className="grid min-w-0 grid-cols-1 gap-2 lg:grid-cols-2 lg:items-start">
-      <section
-        className="rounded-2xl border bg-card p-5"
-        style={{ borderColor: BORDER }}
-        aria-labelledby="font-size-heading"
-      >
-        <div className="mb-4 flex items-center gap-2">
-          <Type size={18} style={{ color: PLUM }} aria-hidden />
-          <h2 id="font-size-heading" className="text-sm font-black" style={{ color: TEXT }}>
-            {translate("accessibility.fontSize")}
-          </h2>
-        </div>
-        <div className="grid grid-cols-2 gap-2">
+      {/* One option set per card; choices are the same segmented buttons everywhere. */}
+      <SettingsCard title={translate("accessibility.fontSize")}>
+        <div role="radiogroup" aria-label={translate("accessibility.fontSize")} className="grid max-w-2xl grid-cols-2 gap-2 sm:grid-cols-4">
           {FONT_OPTIONS.map((opt) => (
-            <Button
+            <Choice
               key={opt.id}
-              type="button"
-              variant={prefs.font_size === opt.id ? "default" : "outline"}
-              className="h-auto min-h-[44px] py-2 text-xs font-bold"
-              style={prefs.font_size === opt.id ? { background: "var(--cc-cta)" } : undefined}
+              selected={prefs.font_size === opt.id}
               disabled={saving}
-              aria-pressed={prefs.font_size === opt.id}
               onClick={() => run(() => setFontSize(opt.id))}
             >
               {translate(opt.labelKey)}
-            </Button>
+            </Choice>
           ))}
         </div>
-      </section>
+      </SettingsCard>
 
-      <section
-        className="flex h-full flex-col rounded-2xl border bg-card p-5"
-        style={{ borderColor: BORDER }}
-        aria-labelledby="theme-heading"
-      >
-        <div className="mb-4 flex items-center gap-2">
-          <Moon size={18} style={{ color: PLUM }} aria-hidden />
-          <h2 id="theme-heading" className="text-sm font-black" style={{ color: TEXT }}>
-            {translate("accessibility.theme")}
-          </h2>
-        </div>
-        <div className="space-y-2" role="radiogroup" aria-label={translate("accessibility.theme")}>
+      <SettingsCard title={translate("accessibility.theme")}>
+        <div role="radiogroup" aria-label={translate("accessibility.theme")} className="grid max-w-2xl grid-cols-2 gap-2 sm:grid-cols-4">
           {THEME_OPTIONS.map((opt) => (
-            <button
+            <Choice
               key={opt.id}
-              type="button"
-              role="radio"
-              aria-checked={prefs.theme_mode === opt.id}
+              selected={prefs.theme_mode === opt.id}
               disabled={saving}
               onClick={() => setThemeMode(opt.id)}
-              className="flex min-h-[44px] w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition hover:bg-[var(--cc-bg)]"
-              style={{
-                borderColor: prefs.theme_mode === opt.id ? PLUM : BORDER,
-                background: prefs.theme_mode === opt.id ? "var(--cc-bg)" : "var(--cc-surface)",
-              }}
             >
-              <span className="flex items-center gap-2 text-sm font-semibold" style={{ color: TEXT }}>
-                <opt.icon size={16} aria-hidden />
-                {translate(opt.labelKey)}
-              </span>
-              {prefs.theme_mode === opt.id && (
-                <span className="text-xs font-black" style={{ color: PLUM }}>
-                  {translate("accessibility.theme.active")}
-                </span>
-              )}
-            </button>
+              <opt.icon size={16} aria-hidden />
+              {translate(opt.labelKey)}
+            </Choice>
           ))}
         </div>
-      </section>
+      </SettingsCard>
 
-      <section
-        className="flex h-full flex-col rounded-2xl border bg-card p-5"
-        style={{ borderColor: BORDER }}
-        aria-labelledby="display-heading"
-      >
-        <div className="mb-4 flex items-center gap-2">
-          <Accessibility size={18} style={{ color: PLUM }} aria-hidden />
-          <h2 id="display-heading" className="text-sm font-black" style={{ color: TEXT }}>
-            {translate("accessibility.displayOptions")}
-          </h2>
-        </div>
-        <div className="space-y-4">
-          <div className="flex min-h-[44px] items-center justify-between gap-4">
-            <div>
-              <p className="text-sm font-semibold" style={{ color: TEXT }}>
-                {translate("accessibility.highContrast")}
-              </p>
-              <p className="text-xs" style={{ color: MUTED }}>
-                {translate("accessibility.highContrast.hint")}
-              </p>
-            </div>
+      <SettingsCard title={translate("accessibility.displayOptions")} flush>
+        <SettingsRow
+          title={translate("accessibility.highContrast")}
+          description={translate("accessibility.highContrast.hint")}
+          control={
             <Switch
               checked={prefs.high_contrast}
               disabled={saving}
               onCheckedChange={(v) => run(() => setHighContrast(Boolean(v)))}
               aria-label={translate("accessibility.highContrast")}
             />
-          </div>
-          <div className="flex min-h-[44px] items-center justify-between gap-4">
-            <div>
-              <p className="text-sm font-semibold" style={{ color: TEXT }}>
-                {translate("accessibility.dyslexia")}
-              </p>
-              <p className="text-xs" style={{ color: MUTED }}>
-                {translate("accessibility.dyslexia.hint")}
-              </p>
-            </div>
+          }
+        />
+        <SettingsRow
+          title={translate("accessibility.dyslexia")}
+          description={translate("accessibility.dyslexia.hint")}
+          control={
             <Switch
               checked={prefs.dyslexia_font}
               disabled={saving}
               onCheckedChange={(v) => run(() => setDyslexiaFont(Boolean(v)))}
               aria-label={translate("accessibility.dyslexia")}
             />
-          </div>
-        </div>
-      </section>
+          }
+        />
+      </SettingsCard>
 
-      <section
-        className="rounded-2xl border bg-card p-5"
-        style={{ borderColor: BORDER }}
-        aria-labelledby="language-heading"
+      <SettingsCard
+        title={translate("accessibility.language")}
+        description={translate(
+          user?.role === "support_worker"
+            ? "accessibility.language.hint"
+            : "accessibility.language.hintGeneric",
+        )}
       >
-        <div className="mb-4 flex items-center gap-2">
-          <Globe size={18} style={{ color: PLUM }} aria-hidden />
-          <h2 id="language-heading" className="text-sm font-black" style={{ color: TEXT }}>
-            {translate("accessibility.language")}
-          </h2>
-        </div>
-        <Label className="sr-only">{translate("accessibility.language")}</Label>
-        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={translate("accessibility.language")}>
+        <div className="grid max-w-2xl grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label={translate("accessibility.language")}>
           {LANGUAGE_OPTIONS.map((opt) => (
-            <Button
+            <Choice
               key={opt.id}
-              type="button"
-              role="radio"
-              aria-checked={language === opt.id}
-              variant={language === opt.id ? "default" : "outline"}
-              className="h-auto min-h-[44px] whitespace-normal py-2"
+              selected={language === opt.id}
               disabled={saving}
               onClick={() => run(() => setLanguage(opt.id))}
             >
               {opt.label}
-            </Button>
+            </Choice>
           ))}
         </div>
-        <p className="mt-3 text-xs" style={{ color: MUTED }}>
-          {translate(
-            user?.role === "support_worker"
-              ? "accessibility.language.hint"
-              : "accessibility.language.hintGeneric",
-          )}
-        </p>
-      </section>
-      </div>
+      </SettingsCard>
     </div>
   );
 }

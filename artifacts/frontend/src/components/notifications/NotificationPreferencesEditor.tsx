@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Loader2 } from "lucide-react";
+import { SettingsCard } from "@/components/settings/SettingsKit";
 import { Switch } from "@/components/ui/switch";
 import { TimePicker } from "@/components/ui/time-picker";
 import { useToast } from "@/hooks/use-toast";
@@ -114,72 +115,64 @@ export function NotificationPreferencesEditor({ groups }: { groups: Notification
     );
   }
 
+  const savedStatus = (
+    <span className="flex shrink-0 items-center gap-1 text-xs font-medium" style={{ color: "var(--cc-muted)" }} role="status" aria-live="polite">
+      {status === "saving" && <><Loader2 size={12} className="animate-spin" /> {translate("notifPrefs.saving")}</>}
+      {status === "saved" && <><Check size={12} /> {translate("notifPrefs.saved")}</>}
+    </span>
+  );
+
   return (
     <div className="space-y-4">
-      <div>
-        <div className="mb-3 flex items-start justify-between gap-3">
-          <div>
-            <p className="text-[14px] font-bold" style={{ color: "var(--cc-text)" }}>{translate("notifPrefs.title")}</p>
-            <p className="text-[12px]" style={{ color: "var(--cc-muted)" }}>{translate("notifPrefs.hint")}</p>
-          </div>
-          <span className="flex shrink-0 items-center gap-1 text-[12px] font-semibold" style={{ color: "var(--cc-muted)" }} role="status" aria-live="polite">
-            {status === "saving" && <><Loader2 size={12} className="animate-spin" /> {translate("notifPrefs.saving")}</>}
-            {status === "saved" && <><Check size={12} /> {translate("notifPrefs.saved")}</>}
-          </span>
+      <SettingsCard title={translate("notifPrefs.title")} description={translate("notifPrefs.hint")} action={savedStatus} flush>
+        <div className="hidden grid-cols-[1fr_5rem_5rem] gap-3 bg-cc-soft/50 px-5 py-2 text-xs font-medium md:grid" style={{ color: "var(--cc-muted)" }}>
+          <span>{translate("notifPrefs.event")}</span>
+          {CHANNELS.map((c) => <span key={c.key} className="text-center">{translate(c.labelKey)}</span>)}
         </div>
-        <div className="rounded-xl border bg-white" style={{ borderColor: "var(--cc-border)" }}>
-          <div className="hidden grid-cols-[1fr_5rem_5rem] gap-3 border-b px-4 py-2.5 text-[11px] font-semibold uppercase tracking-widest md:grid" style={{ color: "var(--cc-muted)", borderColor: "var(--cc-border)" }}>
-            <span>{translate("notifPrefs.event")}</span>
-            {CHANNELS.map((c) => <span key={c.key} className="text-center">{translate(c.labelKey)}</span>)}
-          </div>
-          <ul className="divide-y" style={{ borderColor: "var(--cc-border)" }}>
-            {groups.map((group) => (
-              <li key={group.id} className="grid grid-cols-1 gap-3 px-4 py-3 md:grid-cols-[1fr_5rem_5rem] md:items-center" style={{ borderColor: "var(--cc-border)" }}>
-                <div className="min-w-0">
-                  <p className="text-[13px] font-semibold" style={{ color: "var(--cc-text)" }}>{group.label}</p>
-                  <p className="text-[12px]" style={{ color: "var(--cc-muted)" }}>{group.description}</p>
-                </div>
-                {CHANNELS.map((c) => {
-                  const locked = c.key === "push" && group.popupLocked;
-                  return (
-                    <label key={c.key} className="flex items-center justify-between gap-2 md:justify-center">
-                      <span className="text-[12px] font-semibold md:hidden" style={{ color: "var(--cc-text)" }}>{translate(c.labelKey)}</span>
-                      <Switch
-                        aria-label={`${translate(c.labelKey)}: ${group.label}`}
-                        checked={locked ? true : groupChecked(group.keys, c.key)}
-                        disabled={locked}
-                        onCheckedChange={() => toggleGroup(group.keys, c.key)}
-                      />
-                    </label>
-                  );
-                })}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
+        <ul className="divide-y divide-cc-border">
+          {groups.map((group) => (
+            <li key={group.id} className="grid grid-cols-1 gap-3 px-5 py-3.5 md:grid-cols-[1fr_5rem_5rem] md:items-center">
+              <div className="min-w-0">
+                <p className="text-sm font-medium" style={{ color: "var(--cc-text)" }}>{group.label}</p>
+                <p className="mt-0.5 text-[13px] leading-5" style={{ color: "var(--cc-muted)" }}>{group.description}</p>
+              </div>
+              {CHANNELS.map((c) => {
+                const locked = c.key === "push" && group.popupLocked;
+                return (
+                  <label key={c.key} className="flex items-center justify-between gap-2 md:justify-center">
+                    <span className="text-[13px] font-medium md:hidden" style={{ color: "var(--cc-text)" }}>{translate(c.labelKey)}</span>
+                    <Switch
+                      aria-label={`${translate(c.labelKey)}: ${group.label}`}
+                      checked={locked ? true : groupChecked(group.keys, c.key)}
+                      disabled={locked}
+                      onCheckedChange={() => toggleGroup(group.keys, c.key)}
+                    />
+                  </label>
+                );
+              })}
+            </li>
+          ))}
+        </ul>
+      </SettingsCard>
 
-      <div className="space-y-3 rounded-2xl p-4" style={{ background: "var(--cc-soft)", border: "1px solid var(--cc-border)" }}>
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="text-[14px] font-bold" style={{ color: "var(--cc-text)" }}>{translate("notifPrefs.quiet.title")}</p>
-            <p className="text-[12px]" style={{ color: "var(--cc-muted)" }}>{translate("notifPrefs.quiet.hint")}</p>
-          </div>
-          <Switch aria-label={translate("notifPrefs.quiet.title")} checked={quiet.enabled} onCheckedChange={(enabled) => updateQuiet({ enabled })} />
-        </div>
+      <SettingsCard
+        title={translate("notifPrefs.quiet.title")}
+        description={translate("notifPrefs.quiet.hint")}
+        action={<Switch aria-label={translate("notifPrefs.quiet.title")} checked={quiet.enabled} onCheckedChange={(enabled) => updateQuiet({ enabled })} />}
+      >
         {quiet.enabled && (
-          <div className="flex flex-wrap items-center gap-4">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold" style={{ color: "var(--cc-muted)" }}>{translate("notifPrefs.quiet.from")}</span>
-              <TimePicker value={quiet.from} onChange={(from) => updateQuiet({ from })} className="rounded-xl px-3 text-[13px]" style={{ border: "1px solid var(--cc-border)" }} />
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="space-y-1.5">
+              <span className="block text-[13px] font-medium" style={{ color: "var(--cc-text)" }}>{translate("notifPrefs.quiet.from")}</span>
+              <TimePicker value={quiet.from} onChange={(from) => updateQuiet({ from })} className="rounded-md px-3 text-sm" style={{ border: "1px solid var(--cc-border)" }} />
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold" style={{ color: "var(--cc-muted)" }}>{translate("notifPrefs.quiet.to")}</span>
-              <TimePicker value={quiet.to} onChange={(to) => updateQuiet({ to })} className="rounded-xl px-3 text-[13px]" style={{ border: "1px solid var(--cc-border)" }} />
+            <div className="space-y-1.5">
+              <span className="block text-[13px] font-medium" style={{ color: "var(--cc-text)" }}>{translate("notifPrefs.quiet.to")}</span>
+              <TimePicker value={quiet.to} onChange={(to) => updateQuiet({ to })} className="rounded-md px-3 text-sm" style={{ border: "1px solid var(--cc-border)" }} />
             </div>
           </div>
         )}
-      </div>
+      </SettingsCard>
     </div>
   );
 }

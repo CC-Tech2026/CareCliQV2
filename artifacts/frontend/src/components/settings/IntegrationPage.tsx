@@ -88,7 +88,7 @@ export function IntegrationPage({
             id="integration-page-title"
             ref={headingRef}
             tabIndex={-1}
-            className="text-[22px] font-semibold tracking-tight outline-none"
+            className="text-lg font-semibold tracking-tight outline-none"
             style={{ color: "var(--cc-text)", fontFamily: "var(--app-font-display)" }}
           >
             {title}

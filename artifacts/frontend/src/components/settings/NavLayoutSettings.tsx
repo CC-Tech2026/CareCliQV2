@@ -187,14 +187,14 @@ function NavColorPicker() {
   }
 
   return (
-    <div className="mt-4 border-t pt-4" style={{ borderColor: "var(--cc-border)" }}>
-      <p className="mb-1 text-[12px] font-bold" style={{ color: "var(--cc-text)" }}>
+    <div className="mt-5 border-t pt-5" style={{ borderColor: "var(--cc-border)" }}>
+      <p className="text-[13px] font-medium" style={{ color: "var(--cc-text)" }}>
         {translate("settings.branding.navColorLabel")}
       </p>
-      <p className="mb-3 text-[11px]" style={{ color: "var(--cc-muted)" }}>
+      <p className="mb-3 mt-0.5 text-xs" style={{ color: "var(--cc-muted)" }}>
         Each option is a full menu design, used in every layout. Background and text are matched for you, so labels always stay readable.
       </p>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid max-w-3xl grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {NAV_COLOR_PRESETS.map((preset) => {
           const selected = current === preset.hex;
           return (
@@ -213,7 +213,7 @@ function NavColorPicker() {
             >
               <NavDesignPreview hex={preset.hex} />
               <div className="mt-2 flex items-center justify-between gap-1.5">
-                <span className="text-[11px] font-bold" style={{ color: selected ? "var(--cc-brand-purple)" : "var(--cc-text)" }}>
+                <span className="text-xs font-medium" style={{ color: selected ? "var(--cc-brand-purple)" : "var(--cc-text)" }}>
                   {translate(preset.labelKey)}
                 </span>
                 {selected && <Check className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--cc-brand-purple)" }} />}
@@ -250,10 +250,10 @@ export function NavLayoutCard() {
   ];
 
   return (
-    <div className="overflow-hidden rounded-2xl bg-white" style={{ border: "1px solid var(--cc-border)" }}>
-      <div className="p-6">
-        <p className="mb-4 text-[15px] font-bold" style={{ color: "var(--cc-text)" }}>{translate("settings.branding.layoutLabel")}</p>
-        <p className="mb-3 text-[11px]" style={{ color: "var(--cc-muted)" }}>{translate("settings.branding.layoutHint")}</p>
+    <div className="min-w-0 overflow-hidden rounded-xl border border-cc-border bg-cc-surface">
+      <div className="px-5 pb-5 pt-4">
+        <h3 className="text-[15px] font-semibold" style={{ color: "var(--cc-text)" }}>{translate("settings.branding.layoutLabel")}</h3>
+        <p className="mb-4 mt-0.5 text-[13px] leading-5" style={{ color: "var(--cc-muted)" }}>{translate("settings.branding.layoutHint")}</p>
         <div className="grid max-w-3xl grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {options.map((opt) => {
             const selected = layout === opt.value;
@@ -272,7 +272,7 @@ export function NavLayoutCard() {
               >
                 <LayoutPreview variant={opt.value} />
                 <div className="mt-2 flex items-center justify-between gap-1.5">
-                  <span className="text-[12px] font-bold" style={{ color: selected ? "var(--cc-brand-purple)" : "var(--cc-text)" }}>
+                  <span className="text-xs font-medium" style={{ color: selected ? "var(--cc-brand-purple)" : "var(--cc-text)" }}>
                     {opt.label}
                   </span>
                   {selected && (

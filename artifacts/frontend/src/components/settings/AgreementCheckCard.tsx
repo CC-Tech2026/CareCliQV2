@@ -6,6 +6,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useOrgQuery } from "@/hooks/useOrgQuery";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiFetch } from "@/lib/api-fetch";
+import { SettingsCard, SettingsLoading } from "@/components/settings/SettingsKit";
 
 export type AgreementCheckLevel = "warn" | "reason" | "strict";
 
@@ -72,17 +73,35 @@ export function AgreementCheckCard() {
     }
   };
 
+  const title = "Shifts outside the service agreement";
+  const description = canEdit
+    ? "How strictly shifts are held to each participant's service agreement when they're rostered and verified."
+    : "How strictly shifts are held to each participant's service agreement. Only the managing director can change this.";
+
   if (query.isLoading) {
-    return <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-cc-muted" /></div>;
+    return <SettingsCard title={title} description={description}><SettingsLoading /></SettingsCard>;
   }
 
   return (
-    <div className="space-y-3">
-      <div role="radiogroup" aria-label="Shifts outside the service agreement" className="divide-y divide-cc-border overflow-hidden rounded-2xl border border-cc-border bg-cc-surface">
+    <SettingsCard
+      title={title}
+      description={description}
+      flush
+      footer={canEdit && level !== saved ? (
+        <>
+          <Button variant="outline" onClick={() => setLevel(saved)} disabled={saving}>Cancel</Button>
+          <Button onClick={save} disabled={saving}>
+            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+            Save
+          </Button>
+        </>
+      ) : undefined}
+    >
+      <div role="radiogroup" aria-label="Shifts outside the service agreement" className="divide-y divide-cc-border">
         {LEVELS.map((option) => (
           <label
             key={option.value}
-            className="flex cursor-pointer items-start gap-3 p-3"
+            className={"flex items-start gap-3 px-5 py-3.5 " + (canEdit ? "cursor-pointer hover:bg-cc-soft/60" : "")}
             style={{
               opacity: !canEdit && level !== option.value ? 0.6 : 1,
             }}
@@ -94,27 +113,18 @@ export function AgreementCheckCard() {
               checked={level === option.value}
               disabled={!canEdit || saving}
               onChange={() => setLevel(option.value)}
-              className="mt-1 h-4 w-4 accent-[var(--cc-plum)]"
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--cc-brand-purple)]"
             />
-            <span>
-              <span className="block text-[13px] font-semibold" style={{ color: "var(--cc-text)" }}>
+            <span className="min-w-0">
+              <span className="block text-sm font-medium" style={{ color: "var(--cc-text)" }}>
                 {option.title}
                 {option.value === "reason" && <span className="font-normal" style={{ color: "var(--cc-muted)" }}> (default)</span>}
               </span>
-              <span className="block text-[12px]" style={{ color: "var(--cc-muted)" }}>{option.detail}</span>
+              <span className="mt-0.5 block text-[13px] leading-5" style={{ color: "var(--cc-muted)" }}>{option.detail}</span>
             </span>
           </label>
         ))}
       </div>
-      {!canEdit && (
-        <p className="text-[12px]" style={{ color: "var(--cc-muted)" }}>Only the managing director can change this.</p>
-      )}
-      {canEdit && level !== saved && (
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" className="rounded-lg" onClick={() => setLevel(saved)} disabled={saving}>Cancel</Button>
-          <Button className="rounded-lg" onClick={save} disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
-        </div>
-      )}
-    </div>
+    </SettingsCard>
   );
 }

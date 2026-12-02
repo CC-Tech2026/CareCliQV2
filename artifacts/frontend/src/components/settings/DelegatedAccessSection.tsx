@@ -2,7 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
-import { ctaClass, ghostClass, outlineClass } from "@/components/layout/PageKit";
+import { ctaClass as pageCta, ghostClass as pageGhost, outlineClass as pageOutline } from "@/components/layout/PageKit";
+
+// Settings tabs use squared buttons (the Button component's shape), so this
+// tab's actions match the cards around them instead of PageKit's pills.
+const square = (cls: string) => cls.replace("rounded-full", "rounded-md");
+const ctaClass = square(pageCta);
+const ghostClass = square(pageGhost);
+const outlineClass = square(pageOutline);
 import { DateTimePicker } from "@/components/ui/date-time-picker";
 import { PersonPhoto } from "@/components/ui/person-photo";
 import { useToast } from "@/hooks/use-toast";
@@ -227,7 +234,7 @@ function GrantFlow({
           id="grant-step-title"
           ref={headingRef}
           tabIndex={-1}
-          className="mt-4 text-2xl font-semibold tracking-tight text-cc-text outline-none"
+          className="mt-4 text-lg font-semibold tracking-tight text-cc-text outline-none" style={{ fontFamily: "var(--app-font-display)" }}
         >
           {step === "who" && "Who needs access?"}
           {step === "what" && `What can ${personName.split(" ")[0]} do?`}
@@ -244,11 +251,11 @@ function GrantFlow({
 
       {step === "who" &&
         (coordinators.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-cc-border px-5 py-6 text-sm text-cc-muted">
+          <p className="rounded-xl border border-dashed border-cc-border px-5 py-6 text-sm text-cc-muted">
             There are no coordinators in your organisation yet. Invite one from Team first.
           </p>
         ) : (
-          <div role="radiogroup" aria-label="Coordinator" className="divide-y divide-cc-border overflow-hidden rounded-2xl border border-cc-border bg-cc-surface">
+          <div role="radiogroup" aria-label="Coordinator" className="divide-y divide-cc-border overflow-hidden rounded-xl border border-cc-border bg-cc-surface">
             {coordinators.map((c) => {
               const selected = coordinatorId === c.id;
               const count = activeCount(c.id);
@@ -289,7 +296,7 @@ function GrantFlow({
           {grouped.map(({ group, items }) => (
             <fieldset key={group}>
               <legend className="mb-1.5 text-sm font-semibold text-cc-text">{group}</legend>
-              <div className="divide-y divide-cc-border overflow-hidden rounded-2xl border border-cc-border bg-cc-surface">
+              <div className="divide-y divide-cc-border overflow-hidden rounded-xl border border-cc-border bg-cc-surface">
                 {items.map((c) => {
                   const info = CAPABILITY_INFO[c.capability];
                   const existing = alreadyHas.get(c.capability);
@@ -387,7 +394,7 @@ function GrantFlow({
       )}
 
       {step === "check" && (
-        <div className="rounded-2xl border border-cc-border bg-cc-surface">
+        <div className="rounded-xl border border-cc-border bg-cc-surface">
           <div className="flex items-center gap-3 border-b border-cc-border px-5 py-4">
             <PersonPhoto name={personName} photoUrl={person?.profile_photo_url} size={40} />
             <div className="min-w-0">
@@ -482,7 +489,7 @@ function ActiveGrantRow({
             type="button"
             disabled={ending}
             onClick={onEnd}
-            className="inline-flex min-h-10 md:min-h-8 items-center rounded-full bg-[var(--cc-danger-text)] px-4 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cc-plum"
+            className="inline-flex min-h-10 md:min-h-8 items-center rounded-md bg-[var(--cc-danger-text)] px-4 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cc-plum"
           >
             {ending ? "Ending..." : "End access"}
           </button>
@@ -575,10 +582,10 @@ export function DelegatedAccessSection() {
   }
 
   return (
-    <section className="min-w-0 space-y-6" aria-labelledby="delegated-access-heading">
+    <section className="min-w-0 space-y-5" aria-labelledby="delegated-access-heading">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 max-w-2xl">
-          <h2 id="delegated-access-heading" className="text-2xl font-semibold tracking-tight text-cc-text">
+          <h2 id="delegated-access-heading" className="text-lg font-semibold tracking-tight text-cc-text" style={{ fontFamily: "var(--app-font-display)" }}>
             Delegated Access
           </h2>
           <p className="mt-1 text-sm leading-6 text-cc-muted">
@@ -595,9 +602,9 @@ export function DelegatedAccessSection() {
       <div className="space-y-3">
         <h3 className="text-base font-semibold text-cc-text">Active now</h3>
         {grantsQuery.isLoading ? (
-          <div role="status" aria-label="Loading" className="h-24 animate-pulse rounded-2xl bg-cc-soft" />
+          <div role="status" aria-label="Loading" className="h-24 animate-pulse rounded-xl bg-cc-soft" />
         ) : byPerson.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-cc-border px-5 py-6">
+          <div className="rounded-xl border border-dashed border-cc-border px-5 py-6">
             <p className="text-sm font-medium text-cc-text">No one has temporary access</p>
             <p className="mt-1 text-sm text-cc-muted">
               Use this when you're away or need a hand, for example to let a coordinator handle finances and wages or
@@ -609,7 +616,7 @@ export function DelegatedAccessSection() {
             const person = personById.get(personId);
             const name = person?.full_name ?? "Former team member";
             return (
-              <div key={personId} className="overflow-hidden rounded-2xl border border-cc-border bg-cc-surface">
+              <div key={personId} className="overflow-hidden rounded-xl border border-cc-border bg-cc-surface">
                 <div className="flex items-center gap-3 border-b border-cc-border px-4 py-3 sm:px-5">
                   <PersonPhoto name={name} photoUrl={person?.profile_photo_url} size={36} />
                   <div className="min-w-0">
@@ -648,7 +655,7 @@ export function DelegatedAccessSection() {
             {showPast ? "Hide past access" : `Show past access (${past.length})`}
           </button>
           {showPast && (
-            <ul className="divide-y divide-cc-border overflow-hidden rounded-2xl border border-cc-border bg-cc-surface">
+            <ul className="divide-y divide-cc-border overflow-hidden rounded-xl border border-cc-border bg-cc-surface">
               {past.map((g) => (
                 <li key={g.id} className="px-4 py-3 sm:px-5">
                   <p className="text-sm text-cc-text">

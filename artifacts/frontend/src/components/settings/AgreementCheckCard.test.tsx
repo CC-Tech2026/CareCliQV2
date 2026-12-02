@@ -41,5 +41,5 @@ it("is read-only for coordinators", () => {
   state.role = "support_coordinator";
   render(<AgreementCheckCard />);
   expect((screen.getByRole("radio", { name: /Strict/ }) as HTMLInputElement).disabled).toBe(true);
-  expect(screen.getByText("Only the managing director can change this.")).toBeTruthy();
+  expect(screen.getByText(/Only the managing director can change this\./)).toBeTruthy();
 });

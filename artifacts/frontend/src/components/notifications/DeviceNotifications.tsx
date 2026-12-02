@@ -153,15 +153,13 @@ export function DeviceNotifications() {
         <div className="flex shrink-0 flex-wrap gap-2">
           {canToggle &&
             (isOn ? (
-              <Button type="button" variant="outline" className="rounded-xl" disabled={busy !== null} onClick={() => void turnOff()}>
+              <Button type="button" variant="outline" disabled={busy !== null} onClick={() => void turnOff()}>
                 {busy === "toggle" ? <Loader2 className="h-4 w-4 animate-spin" /> : <BellOff className="h-4 w-4" />}
                 {translate("devices.turnOff")}
               </Button>
             ) : (
               <Button
                 type="button"
-                className="rounded-xl text-white"
-                style={{ background: "var(--cc-cta)" }}
                 disabled={busy !== null}
                 onClick={() => void turnOn()}
               >
@@ -169,7 +167,7 @@ export function DeviceNotifications() {
                 {translate("devices.turnOn")}
               </Button>
             ))}
-          <Button type="button" variant="outline" className="rounded-xl" disabled={busy !== null} onClick={() => void test()}>
+          <Button type="button" variant="outline" disabled={busy !== null} onClick={() => void test()}>
             {busy === "test" && <Loader2 className="h-4 w-4 animate-spin" />}
             {translate("devices.test.button")}
           </Button>
@@ -177,7 +175,7 @@ export function DeviceNotifications() {
       </div>
 
       <div>
-        <p className="mb-2 text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--cc-muted)" }}>
+        <p className="mb-2 text-[13px] font-medium" style={{ color: "var(--cc-text)" }}>
           {translate("devices.listTitle")}
         </p>
         {devices.length === 0 ? (
@@ -185,11 +183,11 @@ export function DeviceNotifications() {
             {translate("devices.listEmpty")}
           </p>
         ) : (
-          <ul className="divide-y rounded-xl border bg-white" style={{ borderColor: "var(--cc-border)" }}>
+          <ul className="divide-y divide-cc-border rounded-lg border border-cc-border">
             {devices.map((device) => {
               const Icon = device.token_type === "webpush" ? Laptop : Smartphone;
               return (
-                <li key={device.device_id} className="flex items-center gap-3 px-4 py-2.5 text-sm" style={{ borderColor: "var(--cc-border)" }}>
+                <li key={device.device_id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
                   <Icon className="h-4 w-4 shrink-0" style={{ color: "var(--cc-muted)" }} aria-hidden="true" />
                   <span className="min-w-0 flex-1 truncate" style={{ color: "var(--cc-text)" }}>
                     {deviceLabel(device)}
