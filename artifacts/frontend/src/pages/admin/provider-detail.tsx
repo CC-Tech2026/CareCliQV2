@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useLocation, useParams } from "wouter";
 import {
   AlertTriangle, ArrowLeft, CalendarPlus, Copy, CreditCard, ExternalLink, FileUp, Gift,
-  KeyRound, Loader2, Mail, MoreHorizontal, ShieldAlert, ShieldCheck, UserCog, UserX, UserCheck,
+  KeyRound, Loader2, Mail, MoreHorizontal, ShieldAlert, ShieldCheck, UserCog, UserPlus, UserX, UserCheck,
 } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { PLAN_LABEL, PLANS_ON_SALE, SEVERITY, activityLabel, formatDate, roleLabel, timeAgo } from "@/components/admin/adminFormat";
@@ -14,7 +14,8 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import {
-  activateAdminOrganization, changeAdminUserRole, deactivateAdminUser, discardAdminHeldStaff, extendAdminTrial,
+  activateAdminOrganization, cancelAdminOrganizationInvitation, changeAdminUserRole, deactivateAdminUser, discardAdminHeldStaff, extendAdminTrial,
+  inviteAdminOrganizationUser, type AdminInviteRole,
   getAdminOrganization, reactivateAdminUser, sendAdminPasswordReset, suspendAdminOrganization,
   updateAdminOrganizationType, updateAdminSubscription,
   type AdminOrgDetail, type AdminOrgUser, type OrgType,
@@ -46,6 +47,7 @@ type Panel =
   | { kind: "reactivate"; user: AdminOrgUser }
   | { kind: "role"; user: AdminOrgUser }
   | { kind: "suspend" }
+  | { kind: "invite" }
   | null;
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -101,6 +103,8 @@ export default function AdminProviderDetailPage() {
   const [until, setUntil] = useState(addDaysIso(30));
   const [trialDays, setTrialDays] = useState(14);
   const [newRole, setNewRole] = useState<"support_worker" | "support_coordinator">("support_worker");
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState<AdminInviteRole>("support_coordinator");
 
   function load() {
     setLoadError(null);
@@ -127,6 +131,10 @@ export default function AdminProviderDetailPage() {
       setUntil(current && current > new Date() ? current.toISOString().slice(0, 10) : addDaysIso(30));
     }
     if (next?.kind === "trial") setTrialDays(14);
+    if (next?.kind === "invite") {
+      setInviteEmail("");
+      setInviteRole("support_coordinator");
+    }
     if (next?.kind === "role") setNewRole(next.user.role === "support_worker" ? "support_coordinator" : "support_worker");
     setPanel(next);
   }
@@ -285,6 +293,41 @@ export default function AdminProviderDetailPage() {
           </button>
         ),
       }
+    : panel.kind === "invite" ? {
+        title: "Invite someone", icon: UserPlus,
+        description: "They get the normal invitation email from CareCliQ and set their own password. The sign-up link isn't shown here.",
+        body: (
+          <>
+            <Field label="Email">
+              <input type="email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} className={inputClass} placeholder="name@practice.com.au" />
+            </Field>
+            <Field label="Role">
+              <select value={inviteRole} onChange={(e) => setInviteRole(e.target.value as AdminInviteRole)} className={inputClass}>
+                <option value="support_worker">Support worker</option>
+                <option value="support_coordinator">Coordinator (practitioner)</option>
+                <option value="practice_admin">Practice coordinator</option>
+                <option value="managing_director">Managing director{directors.length > 0 ? " (another director)" : ""}</option>
+              </select>
+            </Field>
+            {inviteRole === "managing_director" && directors.length > 0 && (
+              <p className="rounded-xl px-3.5 py-2.5 text-xs" style={{ background: "var(--cc-status-warning-bg)", color: "var(--cc-status-warning)" }}>
+                They'll have full control alongside {directors.map((d) => d.full_name || d.email).join(" and ")}: billing, settings, every record and every staff account.
+                Only do this when the practice has asked, ideally in writing from their current director.
+              </p>
+            )}
+            {inviteRole === "practice_admin" && (
+              <p className="text-xs text-cc-muted">Only works if the practice has switched the practice coordinator role on in their Settings.</p>
+            )}
+            {reasonField}
+          </>
+        ),
+        submit: (
+          <button type="button" className={ctaClass} disabled={busy || !reasonOk || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail.trim())}
+            onClick={() => run(() => inviteAdminOrganizationUser(organizationId, { email: inviteEmail.trim(), role: inviteRole, reason }), `Invitation sent to ${inviteEmail.trim()}`)}>
+            {busy && <Loader2 size={15} className="animate-spin" />} Send invitation
+          </button>
+        ),
+      }
     : {
         title: `Suspend ${org.display_name}`, icon: ShieldAlert,
         description: `All ${org.user_count} people are signed out now and can't sign in until you reactivate the organisation. Nothing is deleted.`,
@@ -435,7 +478,15 @@ export default function AdminProviderDetailPage() {
 
             {/* Team */}
             <section className="space-y-3" aria-label="Team">
-              <SectionTitle title={`Team (${org.users.length})`} info="Their staff accounts. Password resets go by email; we never see or set passwords." />
+              <SectionTitle
+                title={`Team (${org.users.length})`}
+                info="Their staff accounts. Password resets go by email; we never see or set passwords."
+                action={org.status === "active" ? (
+                  <button type="button" className={outlineClass} onClick={() => open({ kind: "invite" })}>
+                    <UserPlus size={15} /> Invite someone
+                  </button>
+                ) : undefined}
+              />
               <ul className="divide-y divide-cc-border overflow-hidden rounded-2xl bg-cc-surface shadow-[var(--cc-shadow-sm)]">
                 {org.users.length === 0 && <li className="px-5 py-4 text-sm text-cc-muted">No accounts yet.</li>}
                 {org.users.map((u) => {
@@ -518,6 +569,14 @@ export default function AdminProviderDetailPage() {
                         <p className="truncate text-xs text-cc-muted">{roleLabel(i.role)} · sent {timeAgo(i.created_at)}</p>
                       </div>
                       <span className="text-xs text-cc-muted">Expires {formatDate(i.expires_at)}</span>
+                      <button type="button" className={ghostClass} disabled={busy} aria-label={`Cancel the invitation to ${i.email}`}
+                        onClick={() => {
+                          if (window.confirm(`Cancel the invitation to ${i.email}? Their link stops working.`)) {
+                            void run(() => cancelAdminOrganizationInvitation(organizationId, i.id), "Invitation cancelled");
+                          }
+                        }}>
+                        Cancel
+                      </button>
                     </li>
                   ))}
                 </ul>

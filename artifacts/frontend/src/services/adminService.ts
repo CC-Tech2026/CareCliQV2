@@ -124,6 +124,16 @@ export const sendAdminPasswordReset = (orgId: string, userId: string) =>
 export const changeAdminUserRole = (orgId: string, userId: string, role: "support_worker" | "support_coordinator", reason: string) =>
   jsonFetch<{ ok: boolean }>(`/api/admin/organizations/${orgId}/users/${userId}/role`, { method: "PATCH", ...json({ role, reason }) });
 
+export type AdminInviteRole = "support_worker" | "support_coordinator" | "practice_admin" | "managing_director";
+
+/** Invite someone into a provider's organisation (a second director
+ *  included). They get the normal invitation email; no link is shown here. */
+export const inviteAdminOrganizationUser = (orgId: string, body: { email: string; role: AdminInviteRole; reason: string }) =>
+  jsonFetch<{ id: string; email: string; role: string; expires_at: string }>(`/api/admin/organizations/${orgId}/invitations`, { method: "POST", ...json(body) });
+
+export const cancelAdminOrganizationInvitation = (orgId: string, invitationId: string) =>
+  jsonFetch<unknown>(`/api/admin/organizations/${orgId}/invitations/${invitationId}`, { method: "DELETE" });
+
 export const discardAdminHeldStaff = (orgId: string) =>
   jsonFetch<{ discarded: number }>(`/api/admin/organizations/${orgId}/held-staff/discard`, { method: "POST" });
 

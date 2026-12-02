@@ -47,6 +47,7 @@ import {
 import { jsonFetch } from "@/services/http";
 import { safeFormat } from "@/lib/participant-format";
 import { useAuth } from "@/contexts/AuthContext";
+import { getPracticeAdminSettings } from "@/services/officeService";
 import { useAccessibility } from "@/contexts/AccessibilityContext";
 import { useReAuth } from "@/hooks/useReAuth";
 import { PersonPhoto } from "@/components/ui/person-photo";
@@ -197,6 +198,8 @@ export default function Team() {
   }, []);
 
   const { user } = useAuth();
+  // The practice coordinator role is offered only while it's switched on.
+  const practiceSettings = useOrgQuery(["practice-admin-setting"], { queryFn: getPracticeAdminSettings, retry: false });
   const isMD = user?.role === "managing_director";
   const { hasCapability: hasDelegatedCapability, grantFor: delegatedGrantFor } = useMyAccessGrants();
   const canDeleteAccount = isMD || hasDelegatedCapability("delete_staff_account");
@@ -392,7 +395,13 @@ export default function Team() {
         description:
           translateParams("team.toast.inviteSentDesc", {
             email: inviteEmail,
-            role: translate(INVITE_ROLE_KEYS[inviteRole] ?? inviteRole),
+            role: INVITE_ROLE_KEYS[inviteRole]
+              ? translate(INVITE_ROLE_KEYS[inviteRole])
+              : inviteRole === "practice_admin"
+                ? practiceSettings.data?.labels?.practice_admin || "Practice coordinator"
+                : inviteRole === "managing_director"
+                  ? "managing director"
+                  : inviteRole,
           }) + codeHint,
       });
       setInviteEmail("");
@@ -1073,8 +1082,20 @@ export default function Team() {
                 <SelectContent>
                   <SelectItem value="support_worker">{translate("team.invite.role.supportWorker")}</SelectItem>
                   <SelectItem value="support_coordinator">{translate("team.invite.role.coordinator")}</SelectItem>
+                  {practiceSettings.data?.enabled && (
+                    <SelectItem value="practice_admin">{practiceSettings.data.labels?.practice_admin || "Practice coordinator"}</SelectItem>
+                  )}
+                  {user?.role === "managing_director" && (
+                    <SelectItem value="managing_director">Managing director (a second director)</SelectItem>
+                  )}
                 </SelectContent>
               </Select>
+              {inviteRole === "managing_director" && (
+                <p className="rounded-lg px-3 py-2 text-[12px]" style={{ background: "var(--cc-amber-tint)", color: "var(--cc-amber)" }} role="note">
+                  A second director can do everything you can: billing, settings, every record, and changing or removing staff,
+                  including you. Only invite a co-owner or someone you'd trust with the whole organisation.
+                </p>
+              )}
             </div>
           </div>
 

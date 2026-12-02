@@ -75,6 +75,33 @@ def _role_fields(role: str, org_id: str | None) -> dict:
     return _practice_admin_fields(role, org_id)
 
 
+# A practice coordinator invites practitioners and other office staff
+# (decided 2026-12-02); never support workers' managers' managers.
+OFFICE_INVITE_ROLES = ("support_coordinator", "practice_admin")
+
+
+def roles_user_can_invite(user: dict) -> tuple[str, ...]:
+    """The roles this person may invite into their organisation. The
+    director: every invitable role and another director. A practice
+    coordinator (role on): practitioners and practice coordinators. Someone
+    with the director's temporary staff-invitations grant: the usual roles,
+    never a director. Everyone else: none."""
+    from ..core.access import practice_admin_active
+
+    org_id = user.get("organization_id")
+    if not org_id:
+        return ()
+    base = invite_roles_for(org_id)
+    role = user.get("role")
+    if role == "managing_director":
+        return (*base, "managing_director")
+    if role == "practice_admin":
+        return tuple(r for r in OFFICE_INVITE_ROLES if r in base) if practice_admin_active(user) else ()
+    if has_active_grant(user, "staff_invitations", get_supabase_admin()):
+        return base
+    return ()
+
+
 def invite_roles_for(org_id: str | None) -> tuple[str, ...]:
     """Roles this organisation can invite or move someone into. The practice
     coordinator (practice_admin) only while the organisation's switch is on;
@@ -187,9 +214,11 @@ async def create_invite(
     request: Request,
     current_user: dict = Depends(get_current_user),
 ):
-    """Create an invitation for a new staff member (managing director only)."""
-    user_role = current_user.get("role", "")
-    if user_role != "managing_director" and not has_active_grant(current_user, "staff_invitations", get_supabase_admin()):
+    """Invite someone into the organisation: the director, a practice
+    coordinator (practitioners and office staff only), or someone the
+    director has given the staff-invitations grant to."""
+    allowed_roles = roles_user_can_invite(current_user)
+    if not allowed_roles:
         raise HTTPException(status_code=403, detail="Only managing directors can send staff invitations")
     require_recent_reauth(request, current_user)
 
@@ -200,13 +229,11 @@ async def create_invite(
             detail="You must belong to an organization to invite staff",
         )
 
-    allowed_roles = invite_roles_for(org_id)
     if body.role not in allowed_roles:
         raise HTTPException(
-            status_code=400,
-            detail=f"Invalid role. Must be one of: {', '.join(allowed_roles)}",
+            status_code=403 if body.role in (*invite_roles_for(org_id), "managing_director") else 400,
+            detail=f"You can invite: {', '.join(allowed_roles)}",
         )
-
     if body.onboarding_id:
         from ..services import employee_onboarding_service as onboarding_svc
         hire = onboarding_svc.get_hire(body.onboarding_id, org_id)
@@ -222,9 +249,44 @@ async def create_invite(
                 detail="This hire's offer letter and service agreement must be signed by both sides before sending the login invite.",
             )
 
+    issued = issue_invitation(
+        org_id=org_id,
+        email=body.email,
+        role=body.role,
+        invited_by=current_user.get("sub"),
+        background_tasks=background_tasks,
+        onboarding_id=body.onboarding_id,
+    )
+    if body.role == "managing_director":
+        try:
+            await audit_service.log_action(
+                action_type="invitation.director_invited",
+                entity_type="invitation",
+                entity_id=str(issued.get("id")),
+                user_id=current_user.get("sub"),
+                organization_id=str(org_id),
+                details={"email": issued.get("email")},
+            )
+        except Exception:
+            logger.warning("director invite audit failed for org %s", org_id)
+    return issued
+
+
+def issue_invitation(
+    *,
+    org_id: str,
+    email: str,
+    role: str,
+    invited_by: str | None,
+    background_tasks: BackgroundTasks,
+    onboarding_id: str | None = None,
+) -> dict:
+    """Create the invitation row and email it. Shared by the organisation's
+    own invite (create_invite) and the CareCliQ admin console. The caller
+    has already checked who may invite which role."""
     token = secrets.token_hex(32)
     expires_at = (_now_utc() + timedelta(days=7)).isoformat()
-    email = body.email.lower().strip()
+    email = email.lower().strip()
 
     try:
         supabase = get_supabase_admin()
@@ -247,7 +309,7 @@ async def create_invite(
             # candidate's login invite" flow (onboarding_id set), clicking Resend on their
             # record IS the explicit confirmation — silently replace it instead of making
             # the MD go find and revoke the old one first.
-            if ex_expires > _now_utc() and not body.onboarding_id:
+            if ex_expires > _now_utc() and not onboarding_id:
                 raise HTTPException(
                     status_code=409,
                     detail=f"A pending invitation for {email} already exists. Revoke it first or wait for it to expire.",
@@ -257,13 +319,13 @@ async def create_invite(
         short_code = _generate_short_code(supabase)
         result = supabase.table("invitations").insert({
             "organization_id": org_id,
-            "invited_by": current_user.get("sub"),
+            "invited_by": invited_by,
             "email": email,
-            "role": body.role,
+            "role": role,
             "token": token,
             "short_code": short_code,
             "expires_at": expires_at,
-            "onboarding_id": body.onboarding_id,
+            "onboarding_id": onboarding_id,
         }).execute()
 
         if not result.data:
@@ -271,14 +333,14 @@ async def create_invite(
 
         invite = result.data[0]
 
-        if body.onboarding_id:
+        if onboarding_id:
             supabase.table("employee_onboarding").update({
                 "status": "invited",
                 "invitation_id": invite["id"],
                 "invited_at": _now_utc().isoformat(),
                 "invite_reminder_sent_at": None,
                 "invite_expired_notified_at": None,
-            }).eq("id", body.onboarding_id).execute()
+            }).eq("id", onboarding_id).execute()
         invite_url = f"/accept-invite?token={token}"
         full_invite_url = f"{settings.frontend_base_url.rstrip('/')}{invite_url}"
         organization_name = None
@@ -298,7 +360,7 @@ async def create_invite(
             to_email=email,
             invite_url=full_invite_url,
             organization_name=organization_name,
-            role=body.role,
+            role=role,
             short_code=short_code,
             logo_url=logo_url,
             brand_accent_color=brand_accent_color,
@@ -307,8 +369,8 @@ async def create_invite(
             "Invite created: org=%s email=%s role=%s by=%s email_status=%s",
             org_id[:8],
             email,
-            body.role,
-            (current_user.get("sub") or "")[:8],
+            role,
+            (invited_by or "carecliq")[:8],
             email_delivery.get("status"),
         )
         return {
@@ -325,7 +387,7 @@ async def create_invite(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error("create_invite error: %s", e)
+        logger.error("issue_invitation error: %s", e)
         raise HTTPException(status_code=500, detail="Failed to create invitation")
 
 
@@ -333,7 +395,7 @@ async def create_invite(
 async def list_invites(current_user: dict = Depends(get_current_user)):
     """List all pending invitations for the current organization."""
     user_role = current_user.get("role", "")
-    if user_role not in COORDINATOR_ROLES:
+    if user_role not in COORDINATOR_ROLES and not roles_user_can_invite(current_user):
         raise HTTPException(status_code=403, detail="Access denied")
 
     org_id = current_user.get("organization_id")
@@ -357,13 +419,21 @@ async def list_invites(current_user: dict = Depends(get_current_user)):
 
 @router.delete("/revoke/{invite_id}", status_code=204)
 async def revoke_invite(invite_id: str, request: Request, current_user: dict = Depends(get_current_user)):
-    """Revoke (delete) a pending invitation."""
+    """Revoke (delete) a pending invitation. A practice coordinator only
+    revokes invitations for roles they could have sent."""
     user_role = current_user.get("role", "")
-    if user_role not in COORDINATOR_ROLES:
+    if user_role not in COORDINATOR_ROLES and not roles_user_can_invite(current_user):
         raise HTTPException(status_code=403, detail="Access denied")
     require_recent_reauth(request, current_user)
 
     org_id = current_user.get("organization_id")
+    if user_role not in COORDINATOR_ROLES:
+        found = (
+            get_supabase_admin().table("invitations").select("role")
+            .eq("id", invite_id).eq("organization_id", org_id).limit(1).execute().data or []
+        )
+        if found and found[0].get("role") not in roles_user_can_invite(current_user):
+            raise HTTPException(status_code=403, detail="Only the director can cancel that invitation.")
     try:
         supabase = get_supabase_admin()
         supabase.table("invitations").delete().eq("id", invite_id).eq("organization_id", org_id).execute()
@@ -383,8 +453,8 @@ async def get_invite_link(invite_id: str, request: Request, current_user: dict =
     rule), after they confirm their password, and only while the invite is
     still usable. Every hand-out is audit-logged.
     """
-    user_role = current_user.get("role", "")
-    if user_role != "managing_director" and not has_active_grant(current_user, "staff_invitations", get_supabase_admin()):
+    can_send = roles_user_can_invite(current_user)
+    if not can_send:
         raise HTTPException(status_code=403, detail="Only managing directors can share invitation links")
     require_recent_reauth(request, current_user)
 
@@ -408,6 +478,8 @@ async def get_invite_link(invite_id: str, request: Request, current_user: dict =
     if not result.data:
         raise HTTPException(status_code=404, detail="Invitation not found")
     invite = result.data[0]
+    if invite.get("role") not in can_send:
+        raise HTTPException(status_code=403, detail="Only the director can share that invitation's link.")
     if invite.get("accepted_at"):
         raise HTTPException(status_code=410, detail="This invitation has already been accepted")
     if _parse_iso(invite["expires_at"]) < _now_utc():
@@ -864,8 +936,9 @@ async def verify_invite_code(token: str, body: InviteVerifyCodeRequest, request:
 
 @router.get("/members")
 async def list_members(current_user: dict = Depends(get_current_user)):
-    """List all active members in the current organization."""
-    if current_user.get("role") not in COORDINATOR_ROLES:
+    """List all active members in the current organization. A practice
+    coordinator sees the list (names, emails, roles) but can't change it."""
+    if current_user.get("role") not in COORDINATOR_ROLES and not roles_user_can_invite(current_user):
         raise HTTPException(status_code=403, detail="Only support coordinators can view team members")
 
     org_id = current_user.get("organization_id")
@@ -1232,11 +1305,11 @@ async def accept_invite(token: str, body: InviteAcceptRequest):
             logger.warning("accept_invite coordinator_id default error (non-critical): %s", e)
 
     # ------------------------------------------------------------------
-    # 4c. A managing_director invite only ever comes from the Stripe signup
+    # 4c. The founding managing_director invite comes from the Stripe signup
     #     webhook (platform_billing_service), which creates the org before
-    #     any user exists — owner_user_id was left NULL at that point since
-    #     it couldn't be known yet. Backfill it now that the founding MD
-    #     account actually exists.
+    #     any user exists, so owner_user_id is still NULL: backfill it now.
+    #     A second director (invited later by a director or from the
+    #     CareCliQ admin console) leaves the existing owner in place.
     # ------------------------------------------------------------------
     if role == "managing_director":
         try:

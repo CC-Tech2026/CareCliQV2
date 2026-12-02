@@ -110,6 +110,11 @@ EXPECTED_WORK_ROUTES = {
     "/api/appointments",
     "/api/appointments/setup",
     "/api/appointments/{appointment_id}",
+    "/api/invitations/create",
+    "/api/invitations/list",
+    "/api/invitations/members",
+    "/api/invitations/revoke/{invite_id}",
+    "/api/invitations/{invite_id}/link",
     "/api/organization/branding",
     "/api/me/access-grants",
     # Their own inbox
@@ -136,7 +141,11 @@ def test_only_reviewed_routes_open_to_practice_admin():
     "/api/compliance/report",
     "/api/chatbox/message",
     "/api/payroll-export/xero",
-    "/api/invitations/create",
+    # Sending invitations opened 2026-12-02 (practitioners and office staff only);
+    # changing anyone's role or removing them stays closed.
+    "/api/invitations/members/x-1/role",
+    "/api/invitations/members/x-1",
+    "/api/invitations/members/x-1/extra-roles",
     "/api/organization/practice-admin",
     "/api/participants/x-1/documents",
     "/api/coordinator/team",

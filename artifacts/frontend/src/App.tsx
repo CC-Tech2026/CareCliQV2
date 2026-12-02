@@ -140,6 +140,7 @@ import OfficeParticipantsPage from "@/pages/office/participants";
 import OfficeRosterPage from "@/pages/office/roster";
 import OfficeAppointmentsPage from "@/pages/office/appointments";
 import StaffAppointmentsPage from "@/pages/appointments";
+import OfficeTeamPage from "@/pages/office/team";
 import OfficeOnboardingPage from "@/pages/office/onboarding";
 import OfficeInboxPage from "@/pages/office/inbox";
 import { OfflineSyncProvider } from "@/contexts/OfflineSyncContext";
@@ -244,6 +245,11 @@ function Router() {
       <Route path="/office/roster">
         <ProtectedRoute allowedRoles={[...PRACTICE_ADMIN_ROLES]} redirectTo="/">
           <OfficeRosterPage />
+        </ProtectedRoute>
+      </Route>
+      <Route path="/office/team">
+        <ProtectedRoute allowedRoles={[...PRACTICE_ADMIN_ROLES]} redirectTo="/">
+          <OfficeTeamPage />
         </ProtectedRoute>
       </Route>
       <Route path="/office/appointments">

@@ -30,7 +30,7 @@ from datetime import datetime, timedelta, timezone
 import secrets
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from ..core.errors import internal_error_detail
@@ -449,6 +449,60 @@ async def change_user_role(organization_id: str, user_id: str, body: RoleUpdate,
                      before={"role": target.get("role")}, after={"role": body.role, "email": target.get("email")},
                      reason=body.reason)
     return {"ok": True, "role": body.role}
+
+
+# -- Inviting people into a provider ---------------------------------------------
+# Decided 2026-12-02: CareCliQ staff can invite anyone into a provider's
+# organisation, a second director included (e.g. a practice adding a
+# co-owner). Sends the normal invitation email; the person sets their own
+# password. The sign-up link is never shown here.
+
+class AdminInviteBody(BaseModel):
+    email: str = Field(max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+    role: Literal["support_worker", "support_coordinator", "practice_admin", "managing_director"]
+    reason: str = Field(min_length=3, max_length=300)
+
+
+@router.post("/organizations/{organization_id}/invitations", status_code=201)
+async def invite_into_organization(organization_id: str, body: AdminInviteBody, background_tasks: BackgroundTasks,
+                                   current_user: dict = Depends(get_current_user)):
+    _require_super_admin(current_user)
+    org = _require_org(organization_id)
+    if org.get("status") in {"suspended", "offboarded"}:
+        raise HTTPException(status_code=409, detail="Activate this provider before inviting anyone.")
+    if body.role == "practice_admin":
+        from ..services import practice_admin_settings
+        if not practice_admin_settings.is_enabled(organization_id, use_cache=False):
+            raise HTTPException(status_code=409, detail="This provider hasn't switched the practice coordinator role on.")
+    email = body.email.strip().lower()
+    db = get_supabase_admin()
+    if db.table("users").select("id").eq("email", email).limit(1).execute().data:
+        raise HTTPException(status_code=409, detail="This email already has a CareCliQ account.")
+    from .invitations import issue_invitation
+    issued = issue_invitation(org_id=organization_id, email=email, role=body.role, invited_by=None,
+                              background_tasks=background_tasks)
+    await _log_admin("invitation.sent", organization_id, current_user, entity_type="invitation",
+                     entity_id=issued.get("id"), after={"email": email, "role": body.role}, reason=body.reason)
+    return {k: issued.get(k) for k in ("id", "email", "role", "expires_at", "email_delivery")}
+
+
+@router.delete("/organizations/{organization_id}/invitations/{invitation_id}", status_code=204)
+async def cancel_organization_invitation(organization_id: str, invitation_id: str,
+                                         current_user: dict = Depends(get_current_user)):
+    _require_super_admin(current_user)
+    _require_org(organization_id)
+    db = get_supabase_admin()
+    rows = (
+        db.table("invitations").select("id, email, role, accepted_at")
+        .eq("id", invitation_id).eq("organization_id", organization_id).limit(1).execute().data or []
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail="Invitation not found.")
+    if rows[0].get("accepted_at"):
+        raise HTTPException(status_code=409, detail="This invitation has already been accepted.")
+    db.table("invitations").delete().eq("id", invitation_id).eq("organization_id", organization_id).execute()
+    await _log_admin("invitation.cancelled", organization_id, current_user, entity_type="invitation",
+                     entity_id=invitation_id, before={"email": rows[0].get("email"), "role": rows[0].get("role")})
 
 
 # -- Importing records for a provider ------------------------------------------

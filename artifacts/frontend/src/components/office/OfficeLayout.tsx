@@ -9,7 +9,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { Bell, CalendarClock, CalendarDays, ChevronDown, Inbox, LogOut, Moon, Sun, UserPlus, UserRound } from "lucide-react";
+import { Bell, CalendarClock, CalendarDays, ChevronDown, Inbox, LogOut, Moon, Sun, UserPlus, UserRound, Users } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAccessibility } from "@/contexts/AccessibilityContext";
 import { RoleSwitchList } from "@/components/layout/RoleSwitcher";
@@ -25,6 +25,7 @@ const NAV = [
   { href: "/office/roster", label: "Roster", icon: CalendarDays },
   { href: "/office/participants", label: "Participants", icon: UserRound },
   { href: "/office/onboarding", label: "Onboarding", icon: UserPlus },
+  { href: "/office/team", label: "Team", icon: Users },
   { href: "/office/inbox", label: "Inbox", icon: Inbox },
 ] as const;
 

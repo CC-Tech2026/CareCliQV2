@@ -52,6 +52,8 @@ PRACTICE_ADMIN_ACCOUNT_PATH_PREFIXES = (
     "/api/auth/password-reset/",
     # Someone who also holds another role switches to it from here.
     "/api/auth/switch-role",
+    # Confirming their password before a sensitive action (sending an invite).
+    "/api/security/reauthenticate",
 )
 PRACTICE_ADMIN_ACCOUNT_EXACT_PATHS = PARTICIPANT_ALLOWED_EXACT_PATHS
 PRACTICE_ADMIN_WORK_PATHS = tuple(re.compile(p) for p in (
@@ -73,6 +75,11 @@ PRACTICE_ADMIN_WORK_PATHS = tuple(re.compile(p) for p in (
     r"^/api/office/due-dates$",
     # Appointments (appointments.py, can_schedule).
     r"^/api/appointments(/|$)",
+    # Inviting practitioners and office staff (invitations.py,
+    # roles_user_can_invite); the team list read-only.
+    r"^/api/invitations/(create|list|members)$",
+    r"^/api/invitations/revoke/[^/]+$",
+    r"^/api/invitations/[^/]+/link$",
     # App-wide reads: the organisation's subscription state (the read-only
     # banner) and the caller's own temporary access grants.
     r"^/api/platform-billing/access$",
