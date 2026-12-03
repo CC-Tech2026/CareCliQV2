@@ -361,7 +361,7 @@ export default function MDCalendarPage() {
   // *is* the selected day there; month/week keep the independently-clicked selection.
   const effectiveDay = viewMode === "day" ? anchor : selectedDay;
 
-  // ?book=1 (the search's "Book a meeting") opens the booking panel, once.
+  // ?book=1 (the search's "Book a participant meeting") opens the booking panel, once.
   useEffect(() => {
     if (new URLSearchParams(search).get("book") !== "1") return;
     setBookingDraft({ date: appNow(), start: "09:00", end: "10:00" });
@@ -540,14 +540,14 @@ export default function MDCalendarPage() {
         <PageHeader
           eyebrow="Operations & Care"
           title="Calendar"
-          description="One place for practitioner appointments, participant and team meetings, and organisation shifts. Choose a booking type to see the right details and actions."
+          description="One calendar for shifts, service appointments and participant or team meetings. Client sessions book a service with a practitioner; meetings arrange a conversation with people. Choose the type that matches what you're arranging."
           actions={
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => navigate(`/appointments?book=1&day=${format(effectiveDay, "yyyy-MM-dd")}`)}>
-                <Plus size={16} /> Book appointment
+                <Button variant="outline" onClick={() => navigate(`/appointments?book=1&day=${format(effectiveDay, "yyyy-MM-dd")}`)}>
+                <Plus size={16} /> Book client session
               </Button>
               <button type="button" className={ctaClass} onClick={() => openAddMeeting(effectiveDay)}>
-                <Plus size={16} /> Book meeting
+                <Plus size={16} /> Book participant meeting
               </button>
             </div>
           }
@@ -693,8 +693,8 @@ export default function MDCalendarPage() {
                   type="button"
                   onClick={() => calendarMode === "appointments" ? navigate(`/appointments?book=1&day=${format(effectiveDay, "yyyy-MM-dd")}`) : openAddMeeting(effectiveDay)}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-cc-border transition-colors hover:bg-cc-soft"
-                  aria-label={calendarMode === "appointments" ? "Book an appointment on this day" : "Book a meeting on this day"}
-                  title={calendarMode === "appointments" ? "Book an appointment on this day" : "Book a meeting on this day"}
+                  aria-label={calendarMode === "appointments" ? "Book a client session on this day" : "Book a participant meeting on this day"}
+                  title={calendarMode === "appointments" ? "Book a client session on this day" : "Book a participant meeting on this day"}
                 >
                   <Plus size={16} />
                 </button>
@@ -707,7 +707,7 @@ export default function MDCalendarPage() {
                   <div className="px-4 py-10 text-center">
                     <p className="text-sm font-medium" style={{ color: TEXT }}>Nothing on this day</p>
                     <button type="button" onClick={() => calendarMode === "appointments" ? navigate(`/appointments?book=1&day=${format(effectiveDay, "yyyy-MM-dd")}`) : openAddMeeting(effectiveDay)} className="mt-1 text-sm font-medium text-[var(--cc-plum)] hover:underline">
-                      {calendarMode === "appointments" ? "Book an appointment" : "Book a meeting"}
+                      {calendarMode === "appointments" ? "Book a client session" : "Book a participant meeting"}
                     </button>
                   </div>
                 ) : (
@@ -923,7 +923,7 @@ export default function MDCalendarPage() {
                     setBookingOpen(true);
                   }}
                 >
-                  <CalendarDays size={15} /> Book a meeting
+                  <CalendarDays size={15} /> Book a participant meeting
                 </button>
               )}
               <Link href={`/coordinator/rostering?openShift=${encodeURIComponent(viewingShift.id)}`} className={`${ctaClass} ml-auto`}>

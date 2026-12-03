@@ -209,7 +209,7 @@ const NAV_ITEMS = MD_NAV_GROUPS.flatMap((group) => group.items);
 
 // Things the director does often, offered first in the header search.
 const MD_QUICK_ACTIONS: readonly QuickAction[] = [
-  { href: "/md/calendar?book=1", label: "Book a meeting", detail: "With a participant, in person or online", icon: CalendarPlus },
+  { href: "/md/calendar?book=1", label: "Book a participant meeting", detail: "Arrange a participant or team meeting on the calendar", icon: CalendarPlus },
   { href: "/participants/new", label: "Add a participant", detail: "Start a new participant record", icon: HeartPulse },
   { href: "/team", label: "Invite a staff member", detail: "Send a sign-up invite", icon: MailPlus },
   { href: "/md/calendar", label: "Calendar", detail: "Shifts, meetings and client appointments", icon: CalendarDays },

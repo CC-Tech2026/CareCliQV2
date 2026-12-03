@@ -121,10 +121,12 @@ function BookPanel({
   practitioners,
   defaults,
   onDone,
+  audience,
 }: {
   practitioners: Practitioner[];
   defaults: { day: string; time?: string; practitionerId?: string };
   onDone: () => void;
+  audience: "office" | "provider";
 }) {
   const { toast } = useToast();
   const invalidate = useInvalidate();
@@ -165,7 +167,7 @@ function BookPanel({
       return bookAppointment(body);
     },
     onSuccess: (a) => {
-      toast({ title: "Appointment booked", description: `${a.client_display_name} with ${a.practitioner_name ?? "the practitioner"}, ${fmtDay(a.starts_at)} at ${fmtTime(a.starts_at)}.` });
+      toast({ title: audience === "provider" ? "Client session booked" : "Appointment booked", description: `${a.client_display_name} with ${a.practitioner_name ?? "the practitioner"}, ${fmtDay(a.starts_at)} at ${fmtTime(a.starts_at)}.` });
       void invalidate();
       onDone();
     },
@@ -178,8 +180,8 @@ function BookPanel({
   return (
     <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
       <SheetHeader>
-        <SheetTitle>Book an appointment</SheetTitle>
-        <SheetDescription>Who it's for, who they're seeing, and when.</SheetDescription>
+        <SheetTitle>{audience === "provider" ? "Book a client session" : "Book an appointment"}</SheetTitle>
+        <SheetDescription>{audience === "provider" ? "Book a client to receive a service from a practitioner." : "Who it's for, who they're seeing, and when."}</SheetDescription>
       </SheetHeader>
       <form
         className="mt-5 space-y-4"
@@ -191,6 +193,8 @@ function BookPanel({
           }
         }}
       >
+        <section className="space-y-3 rounded-2xl border p-3" style={{ borderColor: "var(--cc-border)", background: "var(--cc-soft)" }}>
+          <div><h3 className="text-[12px] font-black uppercase tracking-[0.1em]" style={{ color: "var(--cc-muted)" }}>Client and service</h3><p className="mt-0.5 text-[12px]" style={{ color: "var(--cc-muted)" }}>Choose who the session is for and who will provide it.</p></div>
         <div className="space-y-1.5">
           <Label htmlFor="appt-who">Client</Label>
           <Segmented
@@ -228,6 +232,10 @@ function BookPanel({
           </div>
         </div>
 
+        </section>
+
+        <section className="space-y-3 rounded-2xl border p-3" style={{ borderColor: "var(--cc-border)", background: "var(--cc-soft)" }}>
+          <div><h3 className="text-[12px] font-black uppercase tracking-[0.1em]" style={{ color: "var(--cc-muted)" }}>Time and delivery</h3><p className="mt-0.5 text-[12px]" style={{ color: "var(--cc-muted)" }}>Set the session time and how it will take place.</p></div>
         <div className="grid grid-cols-3 gap-2">
           <div className="col-span-3 space-y-1 sm:col-span-1"><Label htmlFor="appt-day">Day</Label><Input id="appt-day" type="date" value={day} onChange={(e) => { setDay(e.target.value); setClash(null); }} required /></div>
           <div className="space-y-1"><Label htmlFor="appt-from">Start</Label><Input id="appt-from" type="time" step={300} value={from} onChange={(e) => { setFrom(e.target.value); setClash(null); }} required /></div>
@@ -247,6 +255,10 @@ function BookPanel({
           )}
         </div>
 
+        </section>
+
+        <section className="space-y-3 rounded-2xl border p-3" style={{ borderColor: "var(--cc-border)", background: "var(--cc-soft)" }}>
+          <div><h3 className="text-[12px] font-black uppercase tracking-[0.1em]" style={{ color: "var(--cc-muted)" }}>Payment and notes</h3><p className="mt-0.5 text-[12px]" style={{ color: "var(--cc-muted)" }}>Add funding details and practical information for the office.</p></div>
         <div className="space-y-1.5">
           <Label htmlFor="appt-paid">Paid by</Label>
           <Segmented<FundingSource> id="appt-paid" value={paidBy} onChange={setPaidBy} options={(Object.keys(FUNDING_LABEL) as FundingSource[]).map((k): [FundingSource, string] => [k, FUNDING_LABEL[k]])} />
@@ -256,6 +268,7 @@ function BookPanel({
           <Label htmlFor="appt-notes">Office notes</Label>
           <Textarea id="appt-notes" rows={2} placeholder="Interpreter, parking, which room. Not clinical notes." value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} />
         </div>
+        </section>
 
         {clash && (
           <div className="rounded-xl p-3 text-[13px]" style={{ background: "var(--cc-amber-tint)", color: "var(--cc-amber)" }} role="alert">
@@ -267,7 +280,7 @@ function BookPanel({
           </div>
         )}
 
-        {!clash && <Button type="submit" className="w-full" disabled={!ready} loading={book.isPending}>Book appointment</Button>}
+        {!clash && <Button type="submit" className="w-full" disabled={!ready} loading={book.isPending}>{audience === "provider" ? "Book client session" : "Book appointment"}</Button>}
       </form>
     </SheetContent>
   );
@@ -453,11 +466,11 @@ function DayGrid({
   const nowMin = dayKey(new Date().toISOString(), tz) === day ? minutesOfDay(new Date().toISOString(), tz) : null;
   return (
     <div className="overflow-x-auto rounded-2xl border" style={{ background: "var(--cc-surface)", borderColor: "var(--cc-border)" }}>
-      <div className="grid" style={{ gridTemplateColumns: `56px repeat(${practitioners.length}, minmax(170px, 1fr))`, minWidth: 56 + practitioners.length * 170 }}>
-        <div className="sticky left-0 z-10 border-b" style={{ background: "var(--cc-surface)", borderColor: "var(--cc-border)" }} />
+      <div className="grid" style={{ gridTemplateColumns: `64px repeat(${practitioners.length}, minmax(190px, 1fr))`, minWidth: 64 + practitioners.length * 190 }}>
+        <div className="sticky left-0 z-10 border-b" style={{ background: "var(--cc-soft)", borderColor: "var(--cc-border)" }} />
         {practitioners.map((p) => (
-          <div key={p.id} className="flex items-center gap-2 border-b border-l px-3 py-2.5" style={{ borderColor: "var(--cc-border)" }}>
-            <Avatar name={p.full_name} size={28} />
+          <div key={p.id} className="flex min-h-[64px] items-center gap-2.5 border-b border-l px-3 py-2.5" style={{ borderColor: "var(--cc-border)", background: "var(--cc-soft)" }}>
+            <Avatar name={p.full_name} size={34} />
             <div className="min-w-0">
               <div className="truncate text-[13px] font-semibold">{p.full_name}</div>
               <div className="truncate text-[11.5px]" style={{ color: "var(--cc-muted)" }}>{p.discipline || "Practitioner"}</div>
@@ -518,16 +531,17 @@ function DayGrid({
                       // The tints are see-through; a solid card under them keeps the hour lines out.
                       background: "var(--cc-surface)",
                       color: cancelled ? "var(--cc-muted)" : t.fg,
-                      border: a.status === "did_not_attend" ? "1.5px solid var(--cc-status-danger)" : "1px solid transparent",
+                      border: a.status === "did_not_attend" ? "1.5px solid var(--cc-status-danger)" : "1px solid var(--cc-border)",
                     }}
                   >
                     <span aria-hidden className="absolute inset-0" style={{ background: cancelled ? "var(--cc-soft)" : t.bg }} />
-                    <span className="relative block px-2 py-1">
+                    <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: cancelled ? "var(--cc-muted)" : t.fg }} />
+                    <span className="relative block px-2.5 py-1.5 pl-3">
                     <div className={`truncate text-[12px] font-bold ${cancelled ? "line-through" : ""}`}>{a.client_display_name}</div>
                     <div className="truncate">
                       {fmtTime(a.starts_at, tz)} · {SERVICE_LABEL[a.service_type]}
                     </div>
-                    {h > 44 && (
+                    {h > 52 && (
                       <div className="truncate opacity-80">
                         {DELIVERY_LABEL[a.delivery_mode]}
                         {a.status !== "booked" ? ` · ${STATUS_LABEL[a.status]}` : ""}
@@ -557,7 +571,7 @@ function WeekList({ week, appointments, tz, onOpen, today }: { week: string; app
         const isToday = key === today;
         return (
           <section key={key} className="min-w-0 overflow-hidden rounded-2xl border" style={{ background: "var(--cc-surface)", borderColor: "var(--cc-border)" }}>
-            <h2 className="flex items-center justify-between border-b px-3 py-2 text-[12.5px] font-black" style={{ borderColor: "var(--cc-border)", background: isToday ? "var(--cc-brand-purple-soft)" : undefined, color: isToday ? "var(--cc-brand-purple)" : undefined }}>
+            <h2 className="flex min-h-12 items-center justify-between border-b px-3 py-2 text-[12.5px] font-black" style={{ borderColor: "var(--cc-border)", background: isToday ? "var(--cc-brand-purple-soft)" : "var(--cc-soft)", color: isToday ? "var(--cc-brand-purple)" : undefined }}>
               {new Date(`${key}T12:00:00Z`).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })}
               {list.length > 0 && <span className="text-[11px] font-bold tabular-nums">{list.length}</span>}
             </h2>
@@ -573,14 +587,19 @@ function WeekList({ week, appointments, tz, onOpen, today }: { week: string; app
                       <button
                         type="button"
                         onClick={() => onOpen(a.id)}
-                        className="w-full rounded-lg px-2.5 py-1.5 text-left text-[12px] leading-tight"
-                        style={{ background: cancelled ? "var(--cc-soft)" : t.bg, color: cancelled ? "var(--cc-muted)" : t.fg }}
+                        className="relative w-full overflow-hidden rounded-xl border px-2.5 py-2 pl-3 text-left text-[12px] leading-tight transition-shadow hover:shadow-sm"
+                        style={{ background: cancelled ? "var(--cc-soft)" : t.bg, borderColor: "var(--cc-border)", color: cancelled ? "var(--cc-muted)" : t.fg }}
                       >
+                        <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: cancelled ? "var(--cc-muted)" : t.fg }} />
                         <div className="font-semibold tabular-nums">{fmtTime(a.starts_at, tz)}</div>
                         <div className={`truncate font-bold ${cancelled ? "line-through" : ""}`}>{a.client_display_name}</div>
                         <div className="truncate opacity-80">
                           {a.practitioner_name}
                           {a.status !== "booked" ? ` · ${STATUS_LABEL[a.status]}` : ""}
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-1">
+                          <Chip tone={statusTone(a.status)}>{STATUS_LABEL[a.status]}</Chip>
+                          <span className="truncate text-[10.5px] opacity-75">{SERVICE_LABEL[a.service_type]}</span>
                         </div>
                       </button>
                     </li>
@@ -679,7 +698,7 @@ type Scope = "mine" | "all";
  * and the director share one page. `personal` opens on the signed-in
  * practitioner's own appointments, with Everyone one click away.
  */
-export function AppointmentsWorkspace({ basePath, personal = false }: { basePath: string; personal?: boolean }) {
+export function AppointmentsWorkspace({ basePath, personal = false, audience = "office" }: { basePath: string; personal?: boolean; audience?: "office" | "provider" }) {
   const { user } = useAuth();
   const tz = user?.timezone;
   const today = todayKey(tz);
@@ -727,57 +746,65 @@ export function AppointmentsWorkspace({ basePath, personal = false }: { basePath
   const step = (n: number) => setDay(addDays(day, view === "day" ? n : n * 7));
   const isCurrent = view === "day" ? day === today : week === weekStart(today);
   const heading = view === "day" ? fmtDay(`${day}T12:00:00Z`) : `${fmtDate(week).replace(/ \d{4}$/, "")} to ${fmtDate(addDays(week, 6))}`;
+  const pageTitle = audience === "provider" ? "Client sessions" : "Appointments";
+  const bookingLabel = audience === "provider" ? "Book client session" : "Book appointment";
 
   return (
     <>
       <OfficePageTitle
-        title={scope === "mine" ? "My appointments" : "Appointments"}
+        eyebrow={audience === "provider" ? "Your services · Practice calendar" : "InterHealth · Practice calendar"}
+        title={pageTitle}
         info={
           scope === "mine"
-            ? "Who you're seeing and when, as booked by the office or by you. Open one to mark it attended or did not attend. Switch to Everyone for the whole practice."
-            : "Clients seeing a practitioner: sessions, assessments, supervision. Click an empty time in a practitioner's column to book with them then. Colours show who pays."
+            ? audience === "provider"
+              ? "Sessions where a client is booked to receive your service. Use the calendar icon for participant or team meetings."
+              : "Your client sessions, assessments and supervision. Select an appointment to update its status or details."
+            : audience === "provider"
+              ? "Schedule a client to receive a service from a practitioner. Use the calendar icon for participant or team meetings."
+              : "Schedule client sessions, assessments and supervision with a practitioner. Select an appointment to update it, or choose an open time to book."
         }
         subtitle={
           <span className="inline-flex flex-wrap items-center gap-2">
             {heading}
-            {!appts.isLoading && <Chip>{shown.length} booked</Chip>}
+            {!appts.isLoading && <Chip>{shown.length} {shown.length === 1 ? "appointment" : "appointments"}</Chip>}
           </span>
         }
-        action={<Button disabled={practitioners.length === 0} onClick={() => startBooking({ day: day < today ? today : day })}><Plus /> Book appointment</Button>}
+        action={<Button disabled={practitioners.length === 0} onClick={() => startBooking({ day: day < today ? today : day })}><Plus /> {bookingLabel}</Button>}
       />
 
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <FilterChips<View> label="View" value={view} onChange={setView} options={[{ value: "day", label: "Day" }, { value: "week", label: "Week" }]} />
-          {me && <span aria-hidden className="mx-0.5 h-5 w-px" style={{ background: "var(--cc-border)" }} />}
-          {me && (
-            <FilterChips<Scope>
-              label="Whose appointments"
-              value={scope}
-              onChange={setScopeChoice}
-              options={[{ value: "mine", label: "Mine" }, { value: "all", label: "Everyone" }]}
-            />
-          )}
-          {scope === "all" && practitioners.length > 1 && <PeoplePicker practitioners={practitioners} hidden={hidden} onChange={setHidden} />}
-          {cancelledCount > 0 && (
-            <button type="button" aria-pressed={showCancelled} onClick={() => setShowCancelled((v) => !v)} className="min-h-8 rounded-full px-3 text-[12.5px] font-semibold hover:bg-[var(--cc-soft)]" style={{ color: "var(--cc-muted)" }}>
-              {showCancelled ? "Hide" : "Show"} cancelled ({cancelledCount})
-            </button>
-          )}
-          <span className="hidden items-center gap-1.5 text-[11.5px] md:inline-flex" style={{ color: "var(--cc-muted)" }}>
-            {(Object.keys(FUNDING_LABEL) as FundingSource[]).map((k) => (
-              <span key={k} className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-sm" style={{ background: FUNDING_TONE[k].bg, border: `1px solid ${FUNDING_TONE[k].fg}` }} />
-                {FUNDING_LABEL[k]}
-              </span>
-            ))}
-          </span>
+      <div className="mb-4 rounded-2xl border p-3 sm:p-4" style={{ background: "var(--cc-surface)", borderColor: "var(--cc-border)" }}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="icon" className="h-10 w-10 rounded-xl" aria-label={view === "day" ? "Previous day" : "Previous week"} onClick={() => step(-1)}><ChevronLeft /></Button>
+            <div className="min-w-[170px]">
+              <div className="text-[11px] font-bold uppercase tracking-[0.12em]" style={{ color: "var(--cc-muted)" }}>{view === "day" ? "Day view" : "Week view"}</div>
+              <div className="text-sm font-bold" style={{ color: "var(--cc-text)" }}>{heading}</div>
+            </div>
+            <Button variant="outline" size="icon" className="h-10 w-10 rounded-xl" aria-label={view === "day" ? "Next day" : "Next week"} onClick={() => step(1)}><ChevronRight /></Button>
+            <Button variant="outline" className="h-10 rounded-xl" disabled={isCurrent} onClick={() => setDay(today)}>{view === "day" ? "Today" : "This week"}</Button>
+          </div>
+          <Input type="date" aria-label="Go to a date" className="h-10 w-full rounded-xl sm:w-[165px]" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
         </div>
-        <div className="flex items-center gap-1.5">
-          <Button variant="outline" size="icon" aria-label={view === "day" ? "Previous day" : "Previous week"} onClick={() => step(-1)}><ChevronLeft /></Button>
-          <Button variant="outline" disabled={isCurrent} onClick={() => setDay(today)}>{view === "day" ? "Today" : "This week"}</Button>
-          <Button variant="outline" size="icon" aria-label={view === "day" ? "Next day" : "Next week"} onClick={() => step(1)}><ChevronRight /></Button>
-          <Input type="date" aria-label="Go to a date" className="w-[150px]" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-3" style={{ borderColor: "var(--cc-border)" }}>
+          <div className="flex flex-wrap items-center gap-3">
+            <FilterChips<View> label="Calendar view" value={view} onChange={setView} options={[{ value: "day", label: "Day" }, { value: "week", label: "Week" }]} />
+            {me && <FilterChips<Scope> label="Whose appointments" value={scope} onChange={setScopeChoice} options={[{ value: "mine", label: "Mine" }, { value: "all", label: "Everyone" }]} />}
+            {scope === "all" && practitioners.length > 1 && <PeoplePicker practitioners={practitioners} hidden={hidden} onChange={setHidden} />}
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {cancelledCount > 0 && (
+              <button type="button" aria-pressed={showCancelled} onClick={() => setShowCancelled((v) => !v)} className="min-h-8 rounded-full px-2 text-xs font-semibold hover:bg-[var(--cc-soft)]" style={{ color: "var(--cc-muted)" }}>
+                {showCancelled ? "Hide" : "Show"} cancelled ({cancelledCount})
+              </button>
+            )}
+            <span className="inline-flex items-center gap-2 text-xs" style={{ color: "var(--cc-muted)" }}>
+              <span className="flex -space-x-1" aria-hidden>
+                {(Object.keys(FUNDING_LABEL) as FundingSource[]).map((k) => <span key={k} className="h-3 w-3 rounded-full border-2" style={{ background: FUNDING_TONE[k].bg, borderColor: "var(--cc-surface)" }} />)}
+              </span>
+              Colour shows funding
+            </span>
+          </div>
         </div>
       </div>
 
@@ -789,8 +816,8 @@ export function AppointmentsWorkspace({ basePath, personal = false }: { basePath
         <div className="rounded-2xl border" style={{ background: "var(--cc-surface)", borderColor: "var(--cc-border)" }}>
           <Empty
             icon={UserRoundCog}
-            title="No one takes appointments yet"
-            text="Support coordinators take appointments automatically. Anyone else, the director included, is added on the Team page under Members and roles by ticking Sees clients."
+            title={audience === "provider" ? "Client sessions aren't set up for you yet" : "No one takes appointments yet"}
+            text={audience === "provider" ? "This calendar is for booking clients into your services. Ask your administrator to enable client appointments for your role." : "Support coordinators take appointments automatically. Anyone else, the director included, is added on the Team page under Members and roles by ticking Sees clients."}
           />
         </div>
       ) : visible.length === 0 ? (
@@ -827,6 +854,7 @@ export function AppointmentsWorkspace({ basePath, personal = false }: { basePath
             practitioners={practitioners}
             defaults={{ ...bookDefaults, practitionerId: bookDefaults.practitionerId ?? (scope === "mine" ? me?.id : undefined) }}
             onDone={close}
+            audience={audience}
           />
         )}
       </Sheet>
