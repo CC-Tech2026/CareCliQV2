@@ -8,7 +8,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "
 import { ManagementPageSearch, type QuickAction } from "./ManagementPageSearch";
 import { IntegrationsMenu } from "./IntegrationsMenu";
 ﻿import { useEffect, useState, useRef } from "react";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import {
   Moon,
   Sun,
@@ -19,7 +19,6 @@ import {
   Settings,
   LogOut,
   LayoutDashboard,
-  CalendarClock,
   CalendarDays,
   Users,
   UserPlus,
@@ -133,8 +132,11 @@ const MD_NAV_GROUPS: readonly { label: string; items: readonly NavItem[] }[] = [
         ],
         match: ["/coordinator/monitor"],
       },
-      // Clients seeing a practitioner (sessions, assessments, supervision).
-      { href: "/appointments", label: "Appointments", icon: CalendarClock },
+      // Client appointments live in the shared Calendar workspace.
+      { href: "/md/calendar", label: "Calendar", icon: CalendarDays, tabs: [
+        { href: "/md/calendar", label: "Everything" },
+        { href: "/md/calendar?type=appointments", label: "Appointments" },
+      ], match: ["/appointments"] },
       {
         href: "/onboard-participant/active",
         label: "Participants",
@@ -215,7 +217,7 @@ const MD_QUICK_ACTIONS: readonly QuickAction[] = [
   { href: "/md/calendar?book=1", label: "Book a meeting", detail: "With a participant, in person or online", icon: CalendarPlus },
   { href: "/participants/new", label: "Add a participant", detail: "Start a new participant record", icon: HeartPulse },
   { href: "/team", label: "Invite a staff member", detail: "Send a sign-up invite", icon: MailPlus },
-  { href: "/md/calendar", label: "Calendar", detail: "Shifts and meetings by day, week or month", icon: CalendarDays },
+  { href: "/md/calendar", label: "Calendar", detail: "Shifts, meetings and client appointments", icon: CalendarDays },
   { href: "/settings", label: "Settings", detail: "Branding, menu layout and your account", icon: Settings },
 ];
 
@@ -234,23 +236,23 @@ function isHrefActive(location: string, href: string) {
 
 /** The entry whose tabs include this exact page, if it has tabs. Detail
  *  pages (/sessions/:id) don't get the tab bar; they have their own back links. */
-function workspaceFor(location: string) {
-  for (const group of MD_NAV_GROUPS) {
+function workspaceFor(location: string, appointmentsView = false, groups = MD_NAV_GROUPS) {
+  for (const group of groups) {
     for (const item of group.items) {
-      if (item.tabs?.some((t) => t.href === location)) return item;
+      if (item.tabs?.some((t) => t.href === location || (t.href.includes("type=appointments") && location === "/md/calendar" && appointmentsView))) return item;
     }
   }
   return null;
 }
 
-function WorkspaceTabs({ item, location }: { item: NavItem; location: string }) {
+function WorkspaceTabs({ item, location, appointmentsView = false }: { item: NavItem; location: string; appointmentsView?: boolean }) {
   return (
     <nav
       aria-label={`${item.label} pages`}
       className="mb-2 flex gap-1 overflow-x-auto border-b border-[var(--cc-border)]"
     >
       {item.tabs!.map((tab) => {
-        const active = tab.href === location;
+        const active = tab.href === location || (tab.href.includes("type=appointments") && location === "/md/calendar" && appointmentsView);
         return (
           <Link
             key={tab.href}
@@ -301,10 +303,21 @@ export function HubLayout({ children }: { children: React.ReactNode }) {
   const { resolvedTheme } = useTheme();
   const { user, logout } = useAuth();
   const [location] = useLocation();
-
+  const currentSearch = useSearch();
+  const appointmentsView = new URLSearchParams(currentSearch).get("type") === "appointments";
   const isMD = user?.role === "managing_director";
-  const calendarWorkspace = ["/md/schedule", "/coordinator/rostering", "/coordinator/live", "/coordinator/monitor"].includes(location);
-  const workspace = isMD ? workspaceFor(location) : null;
+  const calendarNavGroups = useMemo(() => {
+    if (!appointmentsView) return MD_NAV_GROUPS;
+    return MD_NAV_GROUPS.map((group) => ({
+      ...group,
+      items: group.items.map((item) => item.href === "/md/calendar" ? {
+        ...item,
+        tabs: item.tabs?.map((tab) => tab.href === "/md/calendar" ? { ...tab, href: "/md/calendar?type=everything" } : tab),
+      } : item),
+    }));
+  }, [appointmentsView]);
+  const calendarWorkspace = ["/md/schedule", "/md/calendar", "/coordinator/rostering", "/coordinator/live", "/coordinator/monitor"].includes(location);
+  const workspace = isMD ? workspaceFor(location, appointmentsView, calendarNavGroups) : null;
 
   // Nav badge counts, keyed by href: open participant complaints, from the
   // same cached query as the complaints page, so addressing one updates it.
@@ -671,7 +684,7 @@ export function HubLayout({ children }: { children: React.ReactNode }) {
                 className={`flex items-center gap-0.5 2xl:gap-1 ${prefs?.nav_color ? "rounded-full p-1" : ""}`}
                 style={prefs?.nav_color ? { background: navBackground, boxShadow: "var(--cc-shadow-sm)" } : undefined}
               >
-              {MD_NAV_GROUPS.map((group) => {
+              {calendarNavGroups.map((group) => {
                 const hasActiveRoute = group.items.some((item) => isNavItemActive(location, item));
                 const open = activeGroupHover === group.label;
                 // On the plain header the current group is a soft CareCliQ Purple
@@ -712,21 +725,31 @@ export function HubLayout({ children }: { children: React.ReactNode }) {
                             const active = isNavItemActive(location, item);
                             const Icon = item.icon;
                             return (
-                              <Link
-                                key={item.href}
-                                href={item.href}
-                                onClick={() => setActiveGroupHover(null)}
-                                aria-current={active ? "page" : undefined}
-                                className={`flex min-h-11 md:min-h-9 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
-                                  active
-                                    ? "bg-[var(--cc-brand-purple-soft)] text-[var(--cc-brand-purple)]"
-                                    : "text-[var(--cc-text)] hover:bg-[var(--cc-soft)]"
-                                }`}
-                              >
-                                <Icon size={16} className={active ? "" : "text-[var(--cc-muted)]"} />
-                                <span>{item.label}</span>
-                                <NavCountBadge count={NAV_BADGE_COUNTS[item.href] ?? 0} />
-                              </Link>
+                              <div key={item.href}>
+                                <Link
+                                  href={item.href === "/md/calendar" && appointmentsView ? "/md/calendar?type=everything" : item.href}
+                                  onClick={() => setActiveGroupHover(null)}
+                                  aria-current={active ? "page" : undefined}
+                                  className={`flex min-h-11 md:min-h-9 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
+                                    active
+                                      ? "bg-[var(--cc-brand-purple-soft)] text-[var(--cc-brand-purple)]"
+                                      : "text-[var(--cc-text)] hover:bg-[var(--cc-soft)]"
+                                  }`}
+                                >
+                                  <Icon size={16} className={active ? "" : "text-[var(--cc-muted)]"} />
+                                  <span>{item.label}</span>
+                                  <NavCountBadge count={NAV_BADGE_COUNTS[item.href] ?? 0} />
+                                </Link>
+                                {active && item.tabs && (
+                                  <div className="ml-9 mt-1 grid grid-cols-2 gap-1 rounded-xl bg-[var(--cc-soft)] p-1">
+                                    {item.tabs.map((tab) => (
+                                      <Link key={tab.href} href={tab.href === "/md/calendar?type=everything" ? "/md/calendar" : tab.href} onClick={() => setActiveGroupHover(null)} className={`rounded-lg px-2 py-1.5 text-center text-xs font-semibold ${(tab.href.includes("type=appointments") ? location === "/md/calendar" && appointmentsView : location === "/md/calendar" && !appointmentsView) ? "bg-[var(--cc-surface)] text-[var(--cc-brand-purple)] shadow-sm" : "text-[var(--cc-muted)] hover:text-[var(--cc-text)]"}`}>
+                                        {tab.label}
+                                      </Link>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
                             );
                           })}
                         </div>
@@ -752,9 +775,7 @@ export function HubLayout({ children }: { children: React.ReactNode }) {
             <NotificationRealtimeBridge />
               <Sheet open={notificationsOpen} onOpenChange={setNotificationsOpen}><SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-md [&>button]:hidden"><SheetHeader className="sr-only"><SheetTitle>Notifications</SheetTitle><SheetDescription>Your notifications and team alerts</SheetDescription></SheetHeader>{notificationsOpen && <NotificationInbox onClose={() => setNotificationsOpen(false)} />}</SheetContent></Sheet>
 
-            {/* HubLayout is also shared with coordinators (e.g. /hub, /md/staff-onboarding)
-                and the Calendar page itself is MD-only (App.tsx), so the button only
-                shows for the role that can actually open it. */}
+            {/* The shared calendar workspace is available to the managing director. */}
             {isMD && (
               <Link
                 href="/md/calendar"
@@ -902,7 +923,7 @@ export function HubLayout({ children }: { children: React.ReactNode }) {
             }}
           >
             <nav className="flex items-center gap-1.5 relative">
-              {MD_NAV_GROUPS.map((group) => {
+              {calendarNavGroups.map((group) => {
                 const hasActiveRoute = group.items.some((item) =>
                   isNavItemActive(location, item),
                 );
@@ -956,23 +977,32 @@ export function HubLayout({ children }: { children: React.ReactNode }) {
                             const active = isNavItemActive(location, item);
                             const Icon = item.icon;
                             return (
-                              <Link
-                                key={item.href}
-                                href={item.href}
-                                onClick={() => setActiveGroupHover(null)}
-                                aria-current={active ? "page" : undefined}
-                                className={`flex min-h-11 md:min-h-9 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
-                                  active
-                                    ? "bg-[var(--cc-brand-purple-soft)] text-[var(--cc-brand-purple)]"
-                                    : "text-[var(--cc-text)] hover:bg-[var(--cc-soft)]"
-                                }`}
-                              >
-                                <Icon size={16} />
-                                <span>{item.label}</span>
-                                <NavCountBadge
-                                  count={NAV_BADGE_COUNTS[item.href] ?? 0}
-                                />
-                              </Link>
+                              <div key={item.href}>
+                                <Link
+                                  href={item.href === "/md/calendar" && appointmentsView ? "/md/calendar?type=everything" : item.href}
+                                  onClick={() => setActiveGroupHover(null)}
+                                  aria-current={active ? "page" : undefined}
+                                  className={`flex min-h-11 md:min-h-9 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
+                                    active
+                                      ? "bg-[var(--cc-brand-purple-soft)] text-[var(--cc-brand-purple)]"
+                                      : "text-[var(--cc-text)] hover:bg-[var(--cc-soft)]"
+                                  }`}
+                                >
+                                  <Icon size={16} />
+                                  <span>{item.label}</span>
+                                  <NavCountBadge count={NAV_BADGE_COUNTS[item.href] ?? 0} />
+                                </Link>
+                                {active && item.tabs && (
+                                  <div className="ml-9 mt-1 grid grid-cols-2 gap-1 rounded-xl bg-[var(--cc-soft)] p-1">
+                                    {item.tabs.map((tab) => {
+                                      const selected = tab.href.includes("type=appointments")
+                                        ? location === "/md/calendar" && window.location.search.includes("type=appointments")
+                                        : location === tab.href && !window.location.search.includes("type=appointments");
+                                      return <Link key={tab.href} href={tab.href === "/md/calendar?type=everything" ? "/md/calendar" : tab.href} onClick={() => setActiveGroupHover(null)} className={`rounded-lg px-2 py-1.5 text-center text-xs font-semibold ${selected ? "bg-[var(--cc-surface)] text-[var(--cc-brand-purple)] shadow-sm" : "text-[var(--cc-muted)] hover:text-[var(--cc-text)]"}`}>{tab.label}</Link>;
+                                    })}
+                                  </div>
+                                )}
+                              </div>
                             );
                           })}
                         </div>
@@ -1003,7 +1033,7 @@ export function HubLayout({ children }: { children: React.ReactNode }) {
             }}
           >
             <nav className="flex items-center gap-1.5 relative">
-              {MD_NAV_GROUPS.map((group) => {
+              {calendarNavGroups.map((group) => {
                 const hasActiveRoute = group.items.some((item) =>
                   isNavItemActive(location, item),
                 );
@@ -1057,23 +1087,32 @@ export function HubLayout({ children }: { children: React.ReactNode }) {
                             const active = isNavItemActive(location, item);
                             const Icon = item.icon;
                             return (
-                              <Link
-                                key={item.href}
-                                href={item.href}
-                                onClick={() => setActiveGroupHover(null)}
-                                aria-current={active ? "page" : undefined}
-                                className={`flex min-h-11 md:min-h-9 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
-                                  active
-                                    ? "bg-[var(--cc-brand-purple-soft)] text-[var(--cc-brand-purple)]"
-                                    : "text-[var(--cc-text)] hover:bg-[var(--cc-soft)]"
-                                }`}
-                              >
-                                <Icon size={16} />
-                                <span>{item.label}</span>
-                                <NavCountBadge
-                                  count={NAV_BADGE_COUNTS[item.href] ?? 0}
-                                />
-                              </Link>
+                              <div key={item.href}>
+                                <Link
+                                  href={item.href === "/md/calendar" && appointmentsView ? "/md/calendar?type=everything" : item.href}
+                                  onClick={() => setActiveGroupHover(null)}
+                                  aria-current={active ? "page" : undefined}
+                                  className={`flex min-h-11 md:min-h-9 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
+                                    active
+                                      ? "bg-[var(--cc-brand-purple-soft)] text-[var(--cc-brand-purple)]"
+                                      : "text-[var(--cc-text)] hover:bg-[var(--cc-soft)]"
+                                  }`}
+                                >
+                                  <Icon size={16} />
+                                  <span>{item.label}</span>
+                                  <NavCountBadge count={NAV_BADGE_COUNTS[item.href] ?? 0} />
+                                </Link>
+                                {active && item.tabs && (
+                                  <div className="ml-9 mt-1 grid grid-cols-2 gap-1 rounded-xl bg-[var(--cc-soft)] p-1">
+                                    {item.tabs.map((tab) => {
+                                      const selected = tab.href.includes("type=appointments")
+                                        ? location === "/md/calendar" && window.location.search.includes("type=appointments")
+                                        : location === tab.href && !window.location.search.includes("type=appointments");
+                                      return <Link key={tab.href} href={tab.href === "/md/calendar?type=everything" ? "/md/calendar" : tab.href} onClick={() => setActiveGroupHover(null)} className={`rounded-lg px-2 py-1.5 text-center text-xs font-semibold ${selected ? "bg-[var(--cc-surface)] text-[var(--cc-brand-purple)] shadow-sm" : "text-[var(--cc-muted)] hover:text-[var(--cc-text)]"}`}>{tab.label}</Link>;
+                                    })}
+                                  </div>
+                                )}
+                              </div>
                             );
                           })}
                         </div>
@@ -1128,7 +1167,7 @@ export function HubLayout({ children }: { children: React.ReactNode }) {
                 aria-label="Managing Director workspaces"
                 className={`min-h-0 flex-1 overflow-y-auto scrollbar-none ${sidebarCollapsed ? "space-y-3 px-2 py-4" : "space-y-5 px-3 py-4"}`}
               >
-                {MD_NAV_GROUPS.map((group) => {
+                {calendarNavGroups.map((group) => {
                   const isGroupCollapsed = !!collapsedGroups[group.label];
                   return (
                     <div key={group.label}>
@@ -1200,7 +1239,7 @@ export function HubLayout({ children }: { children: React.ReactNode }) {
             }`}
           >
             <PlatformBanner />
-            {workspace && <WorkspaceTabs item={workspace} location={location} />}
+            {workspace && <WorkspaceTabs item={workspace} location={location} appointmentsView={appointmentsView} />}
             <PageErrorBoundary>{children}</PageErrorBoundary>
           </main>
         </div>
@@ -1209,7 +1248,7 @@ export function HubLayout({ children }: { children: React.ReactNode }) {
           className={`mx-auto ${isMD ? "w-full px-phi-4 py-phi-4 sm:px-phi-5" : location === "/billing" ? "w-full px-phi-4 py-phi-4 sm:px-phi-5" : "max-w-[1600px] px-phi-4 py-phi-5 sm:px-phi-5 lg:px-phi-6"} ${bottombarMode ? "xl:pb-32" : ""}`}
         >
           <PlatformBanner />
-            {workspace && <WorkspaceTabs item={workspace} location={location} />}
+            {workspace && <WorkspaceTabs item={workspace} location={location} appointmentsView={appointmentsView} />}
           <PageErrorBoundary>{children}</PageErrorBoundary>
         </main>
       )}

@@ -688,7 +688,8 @@ export function AppointmentsWorkspace({ basePath, personal = false }: { basePath
   const openId = params.get("appointment");
   const booking = params.get("book") === "1";
   const [view, setView] = useState<View>("day");
-  const [day, setDay] = useState(today);
+  const requestedDay = params.get("day");
+  const [day, setDay] = useState(() => requestedDay && /^\d{4}-\d{2}-\d{2}$/.test(requestedDay) ? requestedDay : today);
   const [showCancelled, setShowCancelled] = useState(false);
   const [bookDefaults, setBookDefaults] = useState<{ day: string; time?: string; practitionerId?: string }>({ day: today });
   const week = weekStart(day);
@@ -718,8 +719,11 @@ export function AppointmentsWorkspace({ basePath, personal = false }: { basePath
   const open = (id: string) => navigate(`${basePath}?appointment=${encodeURIComponent(id)}`);
   const startBooking = (d: { day: string; time?: string; practitionerId?: string }) => {
     setBookDefaults(d);
-    navigate(`${basePath}?book=1`);
+    navigate(`${basePath}?book=1&day=${encodeURIComponent(d.day)}`);
   };
+  useEffect(() => {
+    if (requestedDay && /^\d{4}-\d{2}-\d{2}$/.test(requestedDay)) setDay(requestedDay);
+  }, [requestedDay]);
   const step = (n: number) => setDay(addDays(day, view === "day" ? n : n * 7));
   const isCurrent = view === "day" ? day === today : week === weekStart(today);
   const heading = view === "day" ? fmtDay(`${day}T12:00:00Z`) : `${fmtDate(week).replace(/ \d{4}$/, "")} to ${fmtDate(addDays(week, 6))}`;
@@ -830,10 +834,14 @@ export function AppointmentsWorkspace({ basePath, personal = false }: { basePath
   );
 }
 
-export default function OfficeAppointmentsPage() {
+export function OfficeAppointmentsPage({ basePath = "/office/appointments", personal = false, shell = true }: { basePath?: string; personal?: boolean; shell?: boolean } = {}) {
+  const workspace = <AppointmentsWorkspace basePath={basePath} personal={personal} />;
+  if (!shell) return workspace;
   return (
     <OfficeLayout>
-      <AppointmentsWorkspace basePath="/office/appointments" />
+      {workspace}
     </OfficeLayout>
   );
 }
+
+export default OfficeAppointmentsPage;

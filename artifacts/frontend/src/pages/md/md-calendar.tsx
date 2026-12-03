@@ -24,6 +24,14 @@ import { appLocalDateKey, appNow, appTodayKey, displayDate, isOtherBranchZone, z
 /** A calendar day (built from a yyyy-MM-dd key) is today in the business location. */
 const isAppToday = (day: Date) => format(day, "yyyy-MM-dd") === appTodayKey();
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/contexts/AuthContext";
+import { useOrgQuery } from "@/hooks/useOrgQuery";
+import { Button } from "@/components/ui/button";
+import {
+  FUNDING_LABEL, SERVICE_LABEL, STATUS_LABEL, getAppointmentsSetup, listAppointments,
+  type Appointment, type Practitioner,
+} from "@/services/officeService";
+import { OfficeAppointmentsPage } from "@/pages/office/appointments";
 
 const TEXT = "var(--cc-text)";
 const MUTED = "var(--cc-muted)";
@@ -33,6 +41,7 @@ const PURPLE = "var(--cc-brand-purple)";
 
 type EventType = "audit" | "training" | "meeting" | "review";
 type ViewMode = "month" | "week" | "day";
+type CalendarMode = "all" | "appointments";
 
 const VIEW_MODES: { id: ViewMode; label: string }[] = [
   { id: "month", label: "Month" },
@@ -62,6 +71,7 @@ const TONES = {
   unfilled: { fg: "var(--cc-amber)", bg: tint("var(--cc-amber)") },
   participant: { fg: PURPLE, bg: tint(PURPLE) },
   internal: { fg: TEXT, bg: "var(--cc-soft)" },
+  appointment: { fg: "var(--cc-brand-purple)", bg: "var(--cc-brand-purple-soft)" },
   cancelled: { fg: MUTED, bg: "var(--cc-soft)" },
 } satisfies Record<string, Tone>;
 
@@ -70,6 +80,7 @@ const LEGEND: { label: string; tone: Tone }[] = [
   { label: "Unfilled shift", tone: TONES.unfilled },
   { label: "Participant meeting", tone: TONES.participant },
   { label: "Internal", tone: TONES.internal },
+  { label: "Client appointment", tone: TONES.appointment },
 ];
 
 const EVENT_ICONS: Record<EventType, typeof Users> = {
@@ -217,6 +228,61 @@ function ShiftItem({ s, onOpen }: { s: CoordinatorShiftRecord; onOpen: () => voi
   );
 }
 
+function AppointmentItem({ appointment, practitioner, tz, onOpen }: { appointment: Appointment; practitioner?: Practitioner; tz?: string; onOpen: () => void }) {
+  const tone = TONES.appointment;
+  const time = `${clock(zonedDate(appointment.starts_at, tz))}–${clock(zonedDate(appointment.ends_at, tz))}`;
+  return (
+    <AgendaItem
+      tone={tone}
+      kind={practitioner?.full_name ?? appointment.practitioner_name ?? "Practitioner appointment"}
+      title={appointment.client_display_name}
+      onOpen={onOpen}
+      struck={appointment.status === "cancelled"}
+      meta={
+        <>
+          <span className="flex items-center gap-1"><Clock size={12} /> {time}</span>
+          <span>{SERVICE_LABEL[appointment.service_type]}</span>
+          <span>{STATUS_LABEL[appointment.status]}</span>
+        </>
+      }
+    />
+  );
+}
+
+function AppointmentDetail({ appointment, practitioner, tz, onClose }: { appointment: Appointment; practitioner?: Practitioner; tz?: string; onClose: () => void }) {
+  const start = zonedDate(appointment.starts_at, tz);
+  const end = zonedDate(appointment.ends_at, tz);
+  return (
+    <SidePanel
+      open
+      onOpenChange={(open) => { if (!open) onClose(); }}
+      eyebrow={`${SERVICE_LABEL[appointment.service_type]} · ${STATUS_LABEL[appointment.status]}`}
+      title={appointment.client_display_name}
+      description={`${format(start, "EEEE d MMMM yyyy")} · ${clock(start)} to ${clock(end)}`}
+      footer={
+        <Link href={`/appointments?appointment=${encodeURIComponent(appointment.id)}`} className={ctaClass}>
+          Open appointment
+        </Link>
+      }
+    >
+      <dl className="space-y-3">
+        {[
+          { label: "Practitioner", value: practitioner?.full_name ?? appointment.practitioner_name ?? "Practitioner" },
+          { label: "Service", value: SERVICE_LABEL[appointment.service_type] },
+          { label: "Delivery", value: appointment.delivery_mode.replaceAll("_", " ") },
+          { label: "Funding", value: appointment.funding_source ? FUNDING_LABEL[appointment.funding_source] : "Not set" },
+          { label: "Status", value: STATUS_LABEL[appointment.status] },
+        ].map(({ label, value }) => (
+          <div key={label} className="flex items-start justify-between gap-4 border-b border-cc-border pb-2">
+            <dt className="text-sm text-cc-muted">{label}</dt>
+            <dd className="text-right text-sm font-medium text-cc-text">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </SidePanel>
+  );
+}
+
 /** A small coloured block in the month grid. */
 function Chip({ tone, struck = false, children }: { tone: Tone; struck?: boolean; children: React.ReactNode }) {
   return (
@@ -251,7 +317,11 @@ export default function MDCalendarPage() {
   const { toast } = useToast();
   const [, navigate] = useLocation();
   const search = useSearch();
+  const { user } = useAuth();
+  const appointmentsOnly = new URLSearchParams(search).get("type") === "appointments";
   const [viewMode, setViewMode] = useState<ViewMode>("month");
+  const [calendarMode, setCalendarMode] = useState<CalendarMode>("all");
+  const [selectedAppointment, setSelectedAppointment] = useState<Appointment | null>(null);
   // Today in the business location, not wherever this computer is.
   const [anchor, setAnchor] = useState(() => appNow());
   const [selectedDay, setSelectedDay] = useState(() => appNow());
@@ -264,7 +334,6 @@ export default function MDCalendarPage() {
   const [viewingEvent, setViewingEvent] = useState<OrgEvent | null>(null);
   const [viewingShift, setViewingShift] = useState<CoordinatorShiftRecord | null>(null);
   const hourGridRef = useRef<HTMLDivElement>(null);
-
   // The grid window depends on the active view: a full month-of-weeks for
   // "month", a single Mon–Sun row for "week", and just the one day for
   // "day" — everything below (fetch range, header label, layout) follows
@@ -280,6 +349,13 @@ export default function MDCalendarPage() {
     return anchor;
   }, [anchor, viewMode]);
   const days = useMemo(() => eachDayOfInterval({ start: gridStart, end: gridEnd }), [gridStart, gridEnd]);
+  const appointmentSetup = useOrgQuery(["appointments", "setup"], { queryFn: getAppointmentsSetup });
+  const practitioners = appointmentSetup.data?.practitioners ?? [];
+  const appointmentsQuery = useOrgQuery(
+    ["appointments", "calendar", format(gridStart, "yyyy-MM-dd"), format(gridEnd, "yyyy-MM-dd")],
+    { queryFn: () => listAppointments(format(gridStart, "yyyy-MM-dd"), format(addDays(gridEnd, 1), "yyyy-MM-dd")) },
+  );
+  const appointmentRows = appointmentsQuery.data ?? [];
 
   // Day view has no grid of its own to click a day in, so the anchor date
   // *is* the selected day there; month/week keep the independently-clicked selection.
@@ -346,9 +422,20 @@ export default function MDCalendarPage() {
     return map;
   }, [shifts]);
 
+  const appointmentsByDay = useMemo(() => {
+    const map = new Map<string, Appointment[]>();
+    for (const appointment of appointmentRows) {
+      const key = appLocalDateKey(appointment.starts_at, user?.timezone);
+      map.set(key, [...(map.get(key) ?? []), appointment]);
+    }
+    for (const list of map.values()) list.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+    return map;
+  }, [appointmentRows, user?.timezone]);
+
   const selectedKey = format(effectiveDay, "yyyy-MM-dd");
   const dayEvents = eventsByDay.get(selectedKey) ?? [];
   const dayShifts = shiftsByDay.get(selectedKey) ?? [];
+  const dayAppointments = appointmentsByDay.get(selectedKey) ?? [];
 
   const hasAllDayEvent = useMemo(
     () => days.some((d) => (eventsByDay.get(format(d, "yyyy-MM-dd")) ?? []).some((ev) => !ev.start_time)),
@@ -441,24 +528,47 @@ export default function MDCalendarPage() {
   }
 
   const loading = events === null || shifts === null;
+  const calendarLoading = loading || (calendarMode === "all" && appointmentsQuery.isLoading);
   const navButton = "flex h-9 w-9 items-center justify-center rounded-full border border-cc-border bg-cc-surface transition-colors hover:bg-cc-soft";
 
   return (
     <HubLayout>
+      {appointmentsOnly ? (
+        <OfficeAppointmentsPage basePath="/md/calendar" personal={false} shell={false} />
+      ) : (
       <div className="space-y-4 pb-10">
         <PageHeader
           eyebrow="Operations & Care"
           title="Calendar"
-          description="Every shift across the organisation, plus the meetings you book: participant meetings in person, by phone or on video, and your own team meetings, training and audits. Shifts are staffed in Rostering."
+          description="One place for practitioner appointments, participant and team meetings, and organisation shifts. Choose a booking type to see the right details and actions."
           actions={
-            <button type="button" className={ctaClass} onClick={() => openAddMeeting()}>
-              <Plus size={16} /> Book meeting
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => navigate(`/appointments?book=1&day=${format(effectiveDay, "yyyy-MM-dd")}`)}>
+                <Plus size={16} /> Book appointment
+              </Button>
+              <button type="button" className={ctaClass} onClick={() => openAddMeeting(effectiveDay)}>
+                <Plus size={16} /> Book meeting
+              </button>
+            </div>
           }
         />
 
         {/* Same controls, in the same order, as the Rostering toolbar. */}
         <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-0.5 rounded-full border bg-cc-surface p-1" style={{ borderColor: BORDER }} role="group" aria-label="Calendar items">
+            {([{ id: "all", label: "Everything" }, { id: "appointments", label: "Appointments" }] as const).map((mode) => (
+              <button
+                key={mode.id}
+                type="button"
+                onClick={() => setCalendarMode(mode.id)}
+                aria-pressed={calendarMode === mode.id}
+                className="h-8 rounded-full px-3.5 text-sm font-medium transition-colors"
+                style={{ background: calendarMode === mode.id ? TEXT : "transparent", color: calendarMode === mode.id ? "var(--cc-bg)" : MUTED }}
+              >
+                {mode.label}
+              </button>
+            ))}
+          </div>
           <div className="flex items-center gap-0.5 rounded-full border bg-cc-surface p-1" style={{ borderColor: BORDER }} role="group" aria-label="View">
             {VIEW_MODES.map((v) => (
               <button
@@ -512,13 +622,15 @@ export default function MDCalendarPage() {
                   const key = format(day, "yyyy-MM-dd");
                   const dayEvs = eventsByDay.get(key) ?? [];
                   const dayShiftList = shiftsByDay.get(key) ?? [];
+                  const dayApptList = appointmentsByDay.get(key) ?? [];
                   const vacantCount = dayShiftList.filter((s) => isVacantShift(s) && !isCancelledShift(s)).length;
                   const inMonth = isSameMonth(day, anchor);
                   const selected = isSameDay(day, selectedDay);
                   const today = isAppToday(day);
                   const items = [
-                    ...dayEvs.map((ev) => ({ key: ev.id, tone: eventTone(ev), struck: false, text: `${ev.start_time ? `${clockFromHHMM(ev.start_time)} ` : ""}${ev.title}` })),
-                    ...dayShiftList.map((s) => ({ key: s.id, tone: shiftTone(s), struck: isCancelledShift(s), text: `${s.scheduled_start ? `${clock(zonedDate(s.scheduled_start, s.timezone))} ` : ""}${s.participant_name || "Participant"}` })),
+                    ...(calendarMode === "appointments" ? [] : dayEvs.map((ev) => ({ key: ev.id, tone: eventTone(ev), struck: false, text: `${ev.start_time ? `${clockFromHHMM(ev.start_time)} ` : ""}${ev.title}` }))),
+                    ...(calendarMode === "appointments" ? [] : dayShiftList.map((s) => ({ key: s.id, tone: shiftTone(s), struck: isCancelledShift(s), text: `${s.scheduled_start ? `${clock(zonedDate(s.scheduled_start, s.timezone))} ` : ""}${s.participant_name || "Participant"}` }))),
+                    ...(calendarMode === "all" || calendarMode === "appointments" ? dayApptList.map((a) => ({ key: a.id, tone: TONES.appointment, struck: a.status === "cancelled", text: `${clock(zonedDate(a.starts_at, user?.timezone))} ${a.client_display_name}` })) : []),
                   ];
                   return (
                     <button
@@ -526,7 +638,7 @@ export default function MDCalendarPage() {
                       type="button"
                       onClick={() => setSelectedDay(day)}
                       aria-pressed={selected}
-                      aria-label={loading ? format(day, "EEEE d MMMM") : `${format(day, "EEEE d MMMM")}: ${dayShiftList.length} shifts${vacantCount ? `, ${vacantCount} unfilled` : ""}, ${dayEvs.length} meetings`}
+                      aria-label={calendarLoading ? format(day, "EEEE d MMMM") : `${format(day, "EEEE d MMMM")}: ${dayShiftList.length} shifts${vacantCount ? `, ${vacantCount} unfilled` : ""}, ${dayEvs.length} meetings, ${dayApptList.length} appointments`}
                       className={`flex min-h-[72px] flex-col items-stretch gap-1 p-1.5 text-left transition-colors sm:min-h-[116px] ${(i + 1) % 7 ? "border-r" : ""} border-b ${selected ? "" : "hover:bg-cc-soft"}`}
                       style={{ borderColor: BORDER, background: selected ? "var(--cc-brand-purple-soft)" : undefined }}
                     >
@@ -568,38 +680,41 @@ export default function MDCalendarPage() {
                   <h2 className="text-base font-semibold" style={{ color: TEXT, fontFamily: "var(--app-font-display)" }}>
                     {isAppToday(effectiveDay) ? "Today" : format(effectiveDay, "EEEE d MMMM")}
                   </h2>
-                  <p className="text-xs" style={{ color: MUTED }}>
+              <p className="text-xs" style={{ color: MUTED }}>
                     {isAppToday(effectiveDay) ? `${format(effectiveDay, "EEEE d MMMM")} · ` : ""}
-                    {loading
+                    {calendarLoading
                       ? "Loading the day"
-                      : `${dayShifts.length} ${dayShifts.length === 1 ? "shift" : "shifts"} · ${dayEvents.length} ${dayEvents.length === 1 ? "meeting" : "meetings"}`}
+                      : calendarMode === "appointments"
+                        ? `${dayAppointments.length} ${dayAppointments.length === 1 ? "appointment" : "appointments"}`
+                        : `${dayShifts.length} ${dayShifts.length === 1 ? "shift" : "shifts"} · ${dayEvents.length} ${dayEvents.length === 1 ? "meeting" : "meetings"} · ${dayAppointments.length} ${dayAppointments.length === 1 ? "appointment" : "appointments"}`}
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => openAddMeeting(effectiveDay)}
+                  onClick={() => calendarMode === "appointments" ? navigate(`/appointments?book=1&day=${format(effectiveDay, "yyyy-MM-dd")}`) : openAddMeeting(effectiveDay)}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-cc-border transition-colors hover:bg-cc-soft"
-                  aria-label="Book a meeting on this day"
-                  title="Book a meeting on this day"
+                  aria-label={calendarMode === "appointments" ? "Book an appointment on this day" : "Book a meeting on this day"}
+                  title={calendarMode === "appointments" ? "Book an appointment on this day" : "Book a meeting on this day"}
                 >
                   <Plus size={16} />
                 </button>
               </div>
 
               <div className="max-h-[560px] space-y-1 overflow-y-auto p-2">
-                {loading ? (
+                {calendarLoading ? (
                   <p role="status" className="py-10 text-center text-sm" style={{ color: MUTED }}>Loading...</p>
-                ) : dayShifts.length === 0 && dayEvents.length === 0 ? (
+                ) : (calendarMode === "appointments" ? dayAppointments.length === 0 : dayShifts.length === 0 && dayEvents.length === 0 && dayAppointments.length === 0) ? (
                   <div className="px-4 py-10 text-center">
                     <p className="text-sm font-medium" style={{ color: TEXT }}>Nothing on this day</p>
-                    <button type="button" onClick={() => openAddMeeting(effectiveDay)} className="mt-1 text-sm font-medium text-[var(--cc-plum)] hover:underline">
-                      Book a meeting
+                    <button type="button" onClick={() => calendarMode === "appointments" ? navigate(`/appointments?book=1&day=${format(effectiveDay, "yyyy-MM-dd")}`) : openAddMeeting(effectiveDay)} className="mt-1 text-sm font-medium text-[var(--cc-plum)] hover:underline">
+                      {calendarMode === "appointments" ? "Book an appointment" : "Book a meeting"}
                     </button>
                   </div>
                 ) : (
                   <>
-                    {dayEvents.map((ev) => <EventItem key={ev.id} ev={ev} onOpen={() => setViewingEvent(ev)} />)}
-                    {dayShifts.map((s) => <ShiftItem key={s.id} s={s} onOpen={() => setViewingShift(s)} />)}
+                    {(calendarMode === "all" ? dayEvents : []).map((ev) => <EventItem key={ev.id} ev={ev} onOpen={() => setViewingEvent(ev)} />)}
+                    {(calendarMode === "all" ? dayShifts : []).map((s) => <ShiftItem key={s.id} s={s} onOpen={() => setViewingShift(s)} />)}
+                    {dayAppointments.map((appointment) => <AppointmentItem key={appointment.id} appointment={appointment} practitioner={practitioners.find((p) => p.id === appointment.practitioner_id)} tz={user?.timezone} onOpen={() => setSelectedAppointment(appointment)} />)}
                   </>
                 )}
               </div>
@@ -690,7 +805,7 @@ export default function MDCalendarPage() {
                         </div>
                       )}
 
-                      {timedShifts.map((s) => {
+                  {(calendarMode === "all" ? timedShifts : []).map((s) => {
                         const startHHMM = format(zonedDate(s.scheduled_start!, s.timezone), "HH:mm");
                         const endHHMM = s.scheduled_end ? format(zonedDate(s.scheduled_end, s.timezone), "HH:mm") : minutesToHHMM(hhmmToMinutes(startHHMM) + 60);
                         const top = timeTopPx(startHHMM);
@@ -710,7 +825,7 @@ export default function MDCalendarPage() {
                         );
                       })}
 
-                      {timedEvents.map((ev) => {
+                      {(calendarMode === "all" ? timedEvents : []).map((ev) => {
                         const tone = eventTone(ev);
                         const Icon = eventIcon(ev);
                         const top = timeTopPx(ev.start_time!);
@@ -730,6 +845,25 @@ export default function MDCalendarPage() {
                           </button>
                         );
                       })}
+
+                      {(calendarMode === "all" || calendarMode === "appointments" ? appointmentsByDay.get(key) ?? [] : []).map((appointment) => {
+                        const start = zonedDate(appointment.starts_at, user?.timezone);
+                        const top = timeTopPx(format(start, "HH:mm"));
+                        const height = Math.max(24, ((Date.parse(appointment.ends_at) - Date.parse(appointment.starts_at)) / 3_600_000) * HOUR_PX);
+                        return (
+                          <button
+                            key={appointment.id}
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); setSelectedAppointment(appointment); }}
+                            className="absolute left-1 right-1 overflow-hidden rounded-lg border-l-[3px] px-2 py-1 text-left transition-[filter] hover:brightness-95"
+                            style={{ top, height, background: TONES.appointment.bg, borderLeftColor: TONES.appointment.fg }}
+                            title={`${appointment.client_display_name} with ${appointment.practitioner_name ?? "practitioner"}`}
+                          >
+                            <p className="truncate text-[11px] font-semibold" style={{ color: TONES.appointment.fg }}>{appointment.client_display_name}</p>
+                            {height >= 40 && <p className="truncate text-[11px]" style={{ color: MUTED }}>{format(start, "h:mmaaa").toLowerCase()} · {appointment.practitioner_name ?? "Practitioner"}</p>}
+                          </button>
+                        );
+                      })}
                     </div>
                   );
                 })}
@@ -738,8 +872,9 @@ export default function MDCalendarPage() {
           </div>
         )}
       </div>
+      )}
 
-      <MeetingBookingSheet
+      {!appointmentsOnly && <MeetingBookingSheet
         open={bookingOpen}
         onOpenChange={(open) => { setBookingOpen(open); if (!open) setEditingEvent(null); }}
         draft={bookingDraft}
@@ -747,18 +882,27 @@ export default function MDCalendarPage() {
         editingMinutes={editingEvent ? parseDurationMinutes(editingEvent.duration) : undefined}
         saving={saving}
         onSave={handleSave}
-      />
+      />}
 
-      <MeetingDetailSheet
+      {!appointmentsOnly && <MeetingDetailSheet
         event={viewingEvent}
         minutes={viewingEvent ? parseDurationMinutes(viewingEvent.duration) : 60}
         onOpenChange={(open) => { if (!open) setViewingEvent(null); }}
         onEdit={openEditMeeting}
         onDelete={handleDelete}
-      />
+      />}
+
+      {!appointmentsOnly && selectedAppointment && (
+        <AppointmentDetail
+          appointment={selectedAppointment}
+          practitioner={practitioners.find((p) => p.id === selectedAppointment.practitioner_id)}
+          tz={user?.timezone}
+          onClose={() => setSelectedAppointment(null)}
+        />
+      )}
 
       {/* Shifts are read-only here; staffing changes happen in Rostering. */}
-      <SidePanel
+      {!appointmentsOnly && <SidePanel
         open={!!viewingShift}
         onOpenChange={(open) => { if (!open) setViewingShift(null); }}
         eyebrow={viewingShift ? shiftKind(viewingShift) : "Shift"}
@@ -808,7 +952,7 @@ export default function MDCalendarPage() {
             ))}
           </dl>
         )}
-      </SidePanel>
+      </SidePanel>}
     </HubLayout>
   );
 }
