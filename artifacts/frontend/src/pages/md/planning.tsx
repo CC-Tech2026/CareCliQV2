@@ -18,7 +18,6 @@ import { HubLayout } from "@/components/layout/HubLayout";
 import { PageHeader, Section, Surface, ghostClass } from "@/components/layout/PageKit";
 import { SectionInfo } from "@/components/ui/section-info";
 import { OutcomeList } from "@/components/hub/GovernanceOutcomes";
-import { GovernanceStrategyTabs } from "@/components/hub/GovernanceStrategyTabs";
 import { useOrgQuery } from "@/hooks/useOrgQuery";
 import { jsonFetch } from "@/services/http";
 import {
@@ -185,8 +184,6 @@ export default function PlanningPage() {
             </button>
           }
         />
-
-        <GovernanceStrategyTabs active="planning" />
 
         {query.isLoading ? (
           <div role="status" className="space-y-4">

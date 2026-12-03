@@ -33,7 +33,6 @@ import { COMPLIANCE_TREND_KEY, MD_DASHBOARD_KEY } from "@/lib/query-keys";
 import { useBranches } from "@/hooks/useBranches";
 import { zoneAbbreviation } from "@/lib/datetime";
 import { GovernanceTriage } from "@/components/hub/GovernanceTriage";
-import { GovernanceStrategyTabs } from "@/components/hub/GovernanceStrategyTabs";
 import { getHubComplianceAlerts } from "@/services/hubService";
 import { SectionInfo } from "@/components/ui/section-info";
 import type { Outcome, OutcomeStatus } from "@/lib/governance-outcomes";
@@ -164,22 +163,15 @@ function PerformanceScorecard({ outcomes, onNavigate }: { outcomes: Outcome[]; o
   }, { on_track: 0, attention: 0, off_track: 0, no_data: 0 });
 
   return (
-    <div className="space-y-3">
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-cc-border bg-cc-surface px-4 py-3 text-sm" aria-label="Performance summary">
+    <section aria-label="Performance measures" className="space-y-4">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm" aria-label="Performance summary">
         <span className="font-semibold text-cc-text">{outcomes.length} measures</span>
-        <span aria-hidden className="text-cc-muted">·</span>
-        <span style={{ color: toneColor("good") }}>{counts.on_track} on target</span>
-        <span aria-hidden className="text-cc-muted">·</span>
-        <span style={{ color: toneColor("warning") }}>{counts.attention} to review</span>
-        <span aria-hidden className="text-cc-muted">·</span>
-        <span style={{ color: toneColor("danger") }}>{counts.off_track} need action</span>
-        {counts.no_data > 0 && <><span aria-hidden className="text-cc-muted">·</span><span className="text-cc-muted">{counts.no_data} without data</span></>}
-      </p>
+        <span className="inline-flex items-center gap-2" style={{ color: toneColor("good") }}><span aria-hidden className="h-2 w-2 rounded-full bg-current" />{counts.on_track} on target</span>
+        {(counts.attention > 0 || counts.off_track > 0) && <span className="inline-flex items-center gap-2" style={{ color: toneColor("warning") }}><span aria-hidden className="h-2 w-2 rounded-full bg-current" />{counts.attention + counts.off_track} to check</span>}
+        {counts.no_data > 0 && <span className="text-cc-muted">{counts.no_data} without data</span>}
+      </div>
 
-      <div className="@container overflow-hidden rounded-xl border border-cc-border bg-cc-surface">
-        <div className="hidden grid-cols-[minmax(10rem,1.25fr)_7rem_minmax(0,2fr)_auto] items-center gap-5 border-b border-cc-border bg-cc-soft/50 px-5 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-cc-muted @3xl:grid">
-          <span>Measure</span><span>Result</span><span>What it means</span><span className="text-right">Next step</span>
-        </div>
+      <div className="overflow-hidden rounded-lg border border-cc-border bg-cc-surface">
         <ul className="divide-y divide-cc-border">
         {outcomes.map((outcome) => {
           const status = PERFORMANCE_STATUS[outcome.status];
@@ -192,21 +184,21 @@ function PerformanceScorecard({ outcomes, onNavigate }: { outcomes: Outcome[]; o
               <button
                 type="button"
                 onClick={() => onNavigate(outcome.action.href)}
-                className="group grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 text-left transition-colors hover:bg-cc-soft/50 focus-visible:relative focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cc-plum sm:px-5 @3xl:grid-cols-[minmax(10rem,1.25fr)_7rem_minmax(0,2fr)_auto] @3xl:gap-x-5"
+                className="group grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 px-4 py-4 text-left transition-colors hover:bg-cc-soft/40 focus-visible:relative focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cc-plum sm:grid-cols-[minmax(0,1.1fr)_5.5rem_minmax(0,1.7fr)_auto] sm:items-center sm:gap-x-5 sm:px-5"
               >
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-semibold text-cc-text group-hover:underline">{outcome.ring?.label ?? outcome.area}</span>
-                  <span className="mt-0.5 block truncate text-xs text-cc-muted">{outcome.area}</span>
+                  <span className="block text-sm font-semibold text-cc-text group-hover:underline">{outcome.ring?.label ?? outcome.area}</span>
+                  <span className="mt-0.5 block text-xs text-cc-muted">{outcome.area}</span>
                 </span>
-                <span className="text-right @3xl:text-left">
-                  <span className="block text-xl font-semibold tabular-nums tracking-tight text-cc-text">{metric}</span>
+                <span className="text-right sm:text-left">
+                  <span className="block text-lg font-semibold tabular-nums text-cc-text">{metric}</span>
                   {outcome.ring?.caption && <span className="block text-[11px] text-cc-muted">{outcome.ring.caption}</span>}
                 </span>
-                <span className="col-span-2 min-w-0 @3xl:col-span-1">
+                <span className="col-span-2 min-w-0 sm:col-span-1">
                   <span className="inline-flex items-center gap-1 text-xs font-semibold" style={{ color }}><Icon size={13} aria-hidden /> {status.label}</span>
-                  <span className="mt-0.5 block line-clamp-2 text-xs leading-5 text-cc-muted">{outcome.detail}</span>
+                  <span className="mt-1 block text-sm leading-5 text-cc-muted">{outcome.detail}</span>
                   {pct != null && (
-                    <span className="mt-2 flex items-center gap-2">
+                    <span className="mt-2 flex max-w-2xl items-center gap-2">
                       <span role="meter" aria-label={outcome.meter?.label ?? outcome.ring?.label ?? outcome.area} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0, Math.min(100, Math.round(pct)))} className="relative block h-1.5 min-w-0 flex-1 rounded-full bg-cc-soft">
                         <span className="block h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, pct))}%`, background: color }} />
                         {outcome.meter?.target != null && <span aria-hidden className="absolute -top-1 h-3.5 w-0.5 rounded bg-cc-text/60" style={{ left: `calc(${Math.min(99, outcome.meter.target)}% - 1px)` }} />}
@@ -215,8 +207,8 @@ function PerformanceScorecard({ outcomes, onNavigate }: { outcomes: Outcome[]; o
                     </span>
                   )}
                 </span>
-                <span className="col-span-2 flex items-center justify-between border-t border-cc-border pt-2 text-xs font-semibold text-cc-text @3xl:col-span-1 @3xl:border-0 @3xl:pt-0 @3xl:text-right">
-                  {outcome.action.label}<ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" aria-hidden />
+                <span className="col-span-2 flex items-center gap-1 text-xs font-semibold text-cc-plum sm:col-span-1 sm:justify-end sm:text-right">
+                  <span className="sm:hidden">Open:</span>{outcome.action.label}<ArrowRight size={14} className="shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden />
                 </span>
               </button>
             </li>
@@ -224,7 +216,7 @@ function PerformanceScorecard({ outcomes, onNavigate }: { outcomes: Outcome[]; o
         })}
         </ul>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -461,8 +453,6 @@ export default function MDExecutivePage() {
           }
         />
 
-        <GovernanceStrategyTabs active="performance" />
-
         {multiBranch && (
           <label className="flex flex-wrap items-center gap-2 text-sm" style={{ color: MUTED }}>
             <span className="sr-only">Branch</span>
@@ -523,7 +513,7 @@ export default function MDExecutivePage() {
 
         {/* The trend charts explain the outcomes above; they're here when
             wanted, not in the way of what to do. */}
-        <details open className="group">
+        <details className="group">
           <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl border border-cc-border bg-cc-surface px-5 py-3 text-sm font-semibold text-cc-text hover:bg-cc-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-cc-plum [&::-webkit-details-marker]:hidden">
             <span className="min-w-0">
               <span className="block">Trends</span>

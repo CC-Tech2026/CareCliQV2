@@ -6,7 +6,6 @@ import { NewsFeed } from "@/components/hub/NewsFeed";
 import { ComplianceCentre } from "@/components/hub/ComplianceCentre";
 import { StaffCommunity } from "@/components/hub/StaffCommunity";
 import { MDHubView } from "@/components/hub/MDHubView";
-import { GovernanceStrategyTabs } from "@/components/hub/GovernanceStrategyTabs";
 
 export default function HubPage() {
   const { user } = useAuth();
@@ -35,8 +34,7 @@ export default function HubPage() {
           // invoice alerts (same /api/hub/compliance-alerts source), and a
           // social "welcome aboard" feed doesn't belong on a governance view.
           <>
-            <div className="mt-5"><GovernanceStrategyTabs active="hub" /></div>
-            <main className="mt-5 min-w-0 space-y-5">
+            <main className="mt-6 min-w-0 space-y-5">
               <MDHubView />
               <NewsFeed />
             </main>
