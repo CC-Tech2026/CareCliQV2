@@ -184,7 +184,7 @@ function BookPanel({
         <SheetDescription>{audience === "provider" ? "Book a client to receive a service from a practitioner." : "Who it's for, who they're seeing, and when."}</SheetDescription>
       </SheetHeader>
       <form
-        className="mt-5 space-y-4"
+        className="mt-4 space-y-3"
         onSubmit={(e) => {
           e.preventDefault();
           if (ready) {
@@ -193,7 +193,7 @@ function BookPanel({
           }
         }}
       >
-        <section className="space-y-3 rounded-2xl border p-3" style={{ borderColor: "var(--cc-border)", background: "var(--cc-soft)" }}>
+        <section className="space-y-2.5 rounded-2xl border p-3 sm:p-4" style={{ borderColor: "var(--cc-border)", background: "var(--cc-soft)" }}>
           <div><h3 className="text-[12px] font-black uppercase tracking-[0.1em]" style={{ color: "var(--cc-muted)" }}>Client and service</h3><p className="mt-0.5 text-[12px]" style={{ color: "var(--cc-muted)" }}>Choose who the session is for and who will provide it.</p></div>
         <div className="space-y-1.5">
           <Label htmlFor="appt-who">Client</Label>
@@ -234,10 +234,10 @@ function BookPanel({
 
         </section>
 
-        <section className="space-y-3 rounded-2xl border p-3" style={{ borderColor: "var(--cc-border)", background: "var(--cc-soft)" }}>
+        <section className="space-y-2.5 rounded-2xl border p-3 sm:p-4" style={{ borderColor: "var(--cc-border)", background: "var(--cc-soft)" }}>
           <div><h3 className="text-[12px] font-black uppercase tracking-[0.1em]" style={{ color: "var(--cc-muted)" }}>Time and delivery</h3><p className="mt-0.5 text-[12px]" style={{ color: "var(--cc-muted)" }}>Set the session time and how it will take place.</p></div>
-        <div className="grid grid-cols-3 gap-2">
-          <div className="col-span-3 space-y-1 sm:col-span-1"><Label htmlFor="appt-day">Day</Label><Input id="appt-day" type="date" value={day} onChange={(e) => { setDay(e.target.value); setClash(null); }} required /></div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <div className="col-span-2 space-y-1 sm:col-span-1"><Label htmlFor="appt-day">Day</Label><Input id="appt-day" type="date" value={day} onChange={(e) => { setDay(e.target.value); setClash(null); }} required /></div>
           <div className="space-y-1"><Label htmlFor="appt-from">Start</Label><Input id="appt-from" type="time" step={300} value={from} onChange={(e) => { setFrom(e.target.value); setClash(null); }} required /></div>
           <div className="space-y-1">
             <Label htmlFor="appt-length">Length</Label>
@@ -257,7 +257,7 @@ function BookPanel({
 
         </section>
 
-        <section className="space-y-3 rounded-2xl border p-3" style={{ borderColor: "var(--cc-border)", background: "var(--cc-soft)" }}>
+        <section className="space-y-2.5 rounded-2xl border p-3 sm:p-4" style={{ borderColor: "var(--cc-border)", background: "var(--cc-soft)" }}>
           <div><h3 className="text-[12px] font-black uppercase tracking-[0.1em]" style={{ color: "var(--cc-muted)" }}>Payment and notes</h3><p className="mt-0.5 text-[12px]" style={{ color: "var(--cc-muted)" }}>Add funding details and practical information for the office.</p></div>
         <div className="space-y-1.5">
           <Label htmlFor="appt-paid">Paid by</Label>
@@ -280,7 +280,13 @@ function BookPanel({
           </div>
         )}
 
-        {!clash && <Button type="submit" className="w-full" disabled={!ready} loading={book.isPending}>{audience === "provider" ? "Book client session" : "Book appointment"}</Button>}
+        <div className="sticky bottom-0 z-10 -mx-6 -mb-6 border-t border-cc-border bg-cc-surface px-6 pb-6 pt-3">
+          {!clash ? (
+            <Button type="submit" className="w-full" disabled={!ready} loading={book.isPending}>{audience === "provider" ? "Book client session" : "Book appointment"}</Button>
+          ) : (
+            <p className="text-center text-xs text-cc-muted">Resolve the time clash above to continue.</p>
+          )}
+        </div>
       </form>
     </SheetContent>
   );

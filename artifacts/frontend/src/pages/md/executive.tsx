@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, ArrowRight, RefreshCw, TrendingDown, TrendingUp } from "lucide-react";
+import { AlertOctagon, AlertTriangle, ArrowRight, CheckCircle2, ChevronDown, CircleDashed, RefreshCw, TrendingDown, TrendingUp } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -20,7 +20,6 @@ import {
   PageHeader,
   Section,
   SkeletonBlocks,
-  StatusText,
   Surface,
   ghostClass,
   outlineClass,
@@ -36,7 +35,6 @@ import { zoneAbbreviation } from "@/lib/datetime";
 import { GovernanceTriage } from "@/components/hub/GovernanceTriage";
 import { getHubComplianceAlerts } from "@/services/hubService";
 import { SectionInfo } from "@/components/ui/section-info";
-import { OutcomeList } from "@/components/hub/GovernanceOutcomes";
 import type { Outcome, OutcomeStatus } from "@/lib/governance-outcomes";
 
 const TEXT = "var(--cc-text)";
@@ -147,6 +145,81 @@ function TrendTooltip({ active, payload }: { active?: boolean; payload?: Array<{
         <span className="font-semibold tabular-nums" style={{ color: TEXT }}>{percent(point.score)}</span> average
         across {point.sessions} scored {point.sessions === 1 ? "shift" : "shifts"}
       </p>
+    </div>
+  );
+}
+
+const PERFORMANCE_STATUS: Record<OutcomeStatus, { label: string; tone: Tone; Icon: typeof CheckCircle2 }> = {
+  on_track: { label: "On target", tone: "good", Icon: CheckCircle2 },
+  attention: { label: "Review", tone: "warning", Icon: AlertTriangle },
+  off_track: { label: "Action needed", tone: "danger", Icon: AlertOctagon },
+  no_data: { label: "No data", tone: "neutral", Icon: CircleDashed },
+};
+
+function PerformanceCards({ outcomes, onNavigate }: { outcomes: Outcome[]; onNavigate: (href: string) => void }) {
+  const counts = outcomes.reduce((acc, outcome) => {
+    acc[outcome.status] += 1;
+    return acc;
+  }, { on_track: 0, attention: 0, off_track: 0, no_data: 0 });
+
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Performance summary">
+        {([
+          ["On target", counts.on_track, "good"],
+          ["Review", counts.attention, "warning"],
+          ["Action needed", counts.off_track, "danger"],
+          ["No data", counts.no_data, "neutral"],
+        ] as const).map(([label, value, tone]) => (
+          <div key={label} className="rounded-xl border border-cc-border bg-cc-surface px-3 py-2.5">
+            <p className="text-xs text-cc-muted">{label}</p>
+            <p className="mt-0.5 text-xl font-semibold tabular-nums" style={{ color: toneColor(tone) }}>{value}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {outcomes.map((outcome) => {
+          const status = PERFORMANCE_STATUS[outcome.status];
+          const Icon = status.Icon;
+          const metric = outcome.ring?.value ?? (outcome.meter ? `${Math.round(outcome.meter.pct)}%` : "—");
+          const pct = outcome.meter?.pct ?? outcome.ring?.pct;
+          const color = toneColor(status.tone);
+          return (
+            <button
+              key={outcome.id}
+              type="button"
+              onClick={() => onNavigate(outcome.action.href)}
+              className="group flex min-w-0 flex-col rounded-2xl border border-cc-border bg-cc-surface p-4 text-left transition hover:-translate-y-0.5 hover:border-cc-muted hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-cc-plum sm:p-5"
+            >
+              <span className="flex w-full items-start justify-between gap-3">
+                <span className="min-w-0 text-sm font-semibold leading-5 text-cc-text">{outcome.ring?.label ?? outcome.area}</span>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold" style={{ color, background: `color-mix(in oklab, ${color} 10%, var(--cc-surface))` }}>
+                  <Icon size={13} aria-hidden /> {status.label}
+                </span>
+              </span>
+              <span className="mt-4 flex items-baseline gap-2">
+                <span className="text-3xl font-semibold tabular-nums tracking-tight text-cc-text">{metric}</span>
+                {outcome.ring?.caption && <span className="text-xs text-cc-muted">{outcome.ring.caption}</span>}
+              </span>
+              <span className="mt-2 line-clamp-2 min-h-10 text-sm leading-5 text-cc-muted">{outcome.detail}</span>
+              {pct != null ? (
+                <span className="mt-3 block w-full">
+                  <span role="meter" aria-label={outcome.meter?.label ?? outcome.ring?.label ?? outcome.area} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0, Math.min(100, Math.round(pct)))} className="relative block h-2 overflow-visible rounded-full bg-cc-soft">
+                    <span className="block h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, pct))}%`, background: color }} />
+                    {outcome.meter?.target != null && <span aria-hidden className="absolute -top-1 h-4 w-0.5 rounded bg-cc-text/60" style={{ left: `calc(${Math.min(99, outcome.meter.target)}% - 1px)` }} />}
+                  </span>
+                  {outcome.meter?.target != null && <span className="mt-1 block text-right text-[11px] text-cc-muted">Target {outcome.meter.target}%</span>}
+                </span>
+              ) : <span className="mt-3 h-5" aria-hidden />}
+              <span className="mt-4 flex w-full items-center justify-between border-t border-cc-border pt-3 text-xs font-semibold text-cc-text">
+                {outcome.action.label}
+                <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" aria-hidden />
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -366,6 +439,7 @@ export default function MDExecutivePage() {
               <SectionInfo text="How the organisation is tracking against its targets over time. Today's to-do list lives on the Executive Hub." />
             </span>
           }
+          summary={<span className="text-xs">Results against targets · actions · trends</span>}
           description={<span className="text-xs">Updated {formatTime(data.generated_at)}</span>}
           actions={
             <>
@@ -405,8 +479,8 @@ export default function MDExecutivePage() {
           </label>
         )}
 
-        <Section title="Outcomes against targets" description="Each area measured against its target, with the action to take.">
-          <OutcomeList outcomes={scorecard} onNavigate={navigate} />
+        <Section title="Performance at a glance" description="Compare the areas that are on target, need review, or need action. Select a card to open its records.">
+          <PerformanceCards outcomes={scorecard} onNavigate={navigate} />
         </Section>
 
         {workersBelow.length > 0 && (
@@ -446,12 +520,19 @@ export default function MDExecutivePage() {
 
         {/* The trend charts explain the outcomes above; they're here when
             wanted, not in the way of what to do. */}
-        <details className="group">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl border border-cc-border bg-cc-surface px-5 py-3 text-sm font-semibold text-cc-text hover:bg-cc-soft [&::-webkit-details-marker]:hidden">
-            Trends
-            <span className="text-xs font-normal text-cc-muted">Documentation compliance over time, and where shift notes stand</span>
+        <details open className="group">
+          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl border border-cc-border bg-cc-surface px-5 py-3 text-sm font-semibold text-cc-text hover:bg-cc-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-cc-plum [&::-webkit-details-marker]:hidden">
+            <span className="min-w-0">
+              <span className="block">Trends</span>
+              <span className="mt-0.5 block text-xs font-normal text-cc-muted">Progress note quality over time and how much data each week includes</span>
+            </span>
+            <span className="flex shrink-0 items-center gap-2 text-xs font-medium text-cc-muted">
+              <span className="hidden sm:inline group-open:hidden">Show charts</span>
+              <span className="hidden sm:inline group-open:inline">Hide charts</span>
+              <ChevronDown size={16} className="transition-transform group-open:rotate-180" aria-hidden />
+            </span>
           </summary>
-          <div className="pt-6">
+          <div className="pt-4">
         <div className="grid gap-8 xl:grid-golden">
           <Section
             title="Documentation compliance over time"

@@ -73,7 +73,8 @@ export function HubHeader() {
     return (
       <PageHeader
         eyebrow={greeting}
-        title="Governance overview"
+        title="Executive Hub"
+        summary={<span className="text-xs">Organisation health · actions · supporting data</span>}
         description={
           <>
             <span className="break-words">{orgName}</span>

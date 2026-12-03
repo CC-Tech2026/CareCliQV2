@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, RefreshCw, TrendingUp } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, RefreshCw, TrendingUp } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -104,13 +104,14 @@ function Figure({ label, value, note, measured }: { label: string; value: string
   );
 }
 
-/** The detailed figures, folded away until wanted. */
+/** The detailed figures, visible by default and easy to fold away. */
 function FigureGroup({ children }: { children: React.ReactNode }) {
   return (
-    <details className="group">
+    <details open className="group">
       <summary className="inline-flex min-h-9 cursor-pointer list-none items-center rounded-full border border-cc-border px-phi-4 text-xs font-semibold text-cc-text hover:bg-cc-soft [&::-webkit-details-marker]:hidden">
         <span className="group-open:hidden">Show the figures</span>
         <span className="hidden group-open:inline">Hide the figures</span>
+        <ChevronDown size={14} className="ml-2 transition-transform group-open:rotate-180" aria-hidden />
       </summary>
       <dl className="mt-phi-3 grid grid-cols-2 gap-phi-3 sm:grid-cols-4">{children}</dl>
     </details>
@@ -177,6 +178,7 @@ export default function PlanningPage() {
               <SectionInfo text="Whether your team can meet the support ahead, who to hire and when, what staff cost against what the hours earn, and how the organisation is growing. Worked out from your own records; anything assumed is marked." />
             </span>
           }
+          summary={<span className="text-xs">Demand · team capacity · financial outlook</span>}
           actions={
             <button type="button" onClick={() => void query.refetch()} className={ghostClass} disabled={query.isFetching}>
               <RefreshCw size={15} className={query.isFetching ? "animate-spin" : ""} /> Refresh
@@ -209,9 +211,9 @@ export default function PlanningPage() {
                   </h2>
                   <OutcomeList outcomes={rings} onNavigate={jump} />
                   <div className="grid gap-phi-4 lg:grid-golden">
-                    <details className="group min-w-0 self-start rounded-xl border border-cc-border bg-cc-surface">
+                    <details open className="group min-w-0 self-start rounded-xl border border-cc-border bg-cc-surface">
                       <summary className="flex min-h-11 md:min-h-9 cursor-pointer list-none items-center px-phi-4 text-sm font-semibold text-cc-text hover:bg-cc-soft [&::-webkit-details-marker]:hidden">
-                        Why we say this
+                        Why we say this <ChevronDown size={14} className="ml-auto transition-transform group-open:rotate-180" aria-hidden />
                       </summary>
                       <ul className="space-y-phi-3 border-t border-cc-border px-phi-4 py-phi-4 text-sm leading-6 text-cc-text">
                         {summary.points.map((p) => (
@@ -246,8 +248,8 @@ export default function PlanningPage() {
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
-                <details className="mt-3 text-sm">
-                  <summary className="cursor-pointer text-cc-muted">Show the weekly figures</summary>
+                <details open className="mt-3 text-sm group">
+                  <summary className="flex cursor-pointer list-none items-center gap-1 text-cc-muted [&::-webkit-details-marker]:hidden">Weekly figures <ChevronDown size={14} className="transition-transform group-open:rotate-180" aria-hidden /></summary>
                   <div className="mt-2 max-h-64 overflow-auto">
                     <table className="w-full text-left text-sm">
                       <thead className="text-xs text-cc-muted"><tr><th className="py-1">Week of</th><th>Delivered</th><th>Expected</th><th>Team can cover</th><th>Gap</th></tr></thead>
