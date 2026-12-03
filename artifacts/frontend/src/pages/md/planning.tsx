@@ -18,6 +18,7 @@ import { HubLayout } from "@/components/layout/HubLayout";
 import { PageHeader, Section, Surface, ghostClass } from "@/components/layout/PageKit";
 import { SectionInfo } from "@/components/ui/section-info";
 import { OutcomeList } from "@/components/hub/GovernanceOutcomes";
+import { GovernanceStrategyTabs } from "@/components/hub/GovernanceStrategyTabs";
 import { useOrgQuery } from "@/hooks/useOrgQuery";
 import { jsonFetch } from "@/services/http";
 import {
@@ -178,13 +179,14 @@ export default function PlanningPage() {
               <SectionInfo text="Whether your team can meet the support ahead, who to hire and when, what staff cost against what the hours earn, and how the organisation is growing. Worked out from your own records; anything assumed is marked." />
             </span>
           }
-          summary={<span className="text-xs">Demand · team capacity · financial outlook</span>}
           actions={
             <button type="button" onClick={() => void query.refetch()} className={ghostClass} disabled={query.isFetching}>
               <RefreshCw size={15} className={query.isFetching ? "animate-spin" : ""} /> Refresh
             </button>
           }
         />
+
+        <GovernanceStrategyTabs active="planning" />
 
         {query.isLoading ? (
           <div role="status" className="space-y-4">

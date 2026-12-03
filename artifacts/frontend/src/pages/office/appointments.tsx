@@ -178,13 +178,14 @@ function BookPanel({
   });
 
   return (
-    <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
-      <SheetHeader>
+    <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-hidden sm:max-w-lg">
+      <SheetHeader className="shrink-0">
         <SheetTitle>{audience === "provider" ? "Book a client session" : "Book an appointment"}</SheetTitle>
         <SheetDescription>{audience === "provider" ? "Book a client to receive a service from a practitioner." : "Who it's for, who they're seeing, and when."}</SheetDescription>
       </SheetHeader>
       <form
-        className="mt-4 space-y-3"
+        id="appt-book-form"
+        className="mt-3 flex min-h-0 flex-1 flex-col"
         onSubmit={(e) => {
           e.preventDefault();
           if (ready) {
@@ -193,8 +194,9 @@ function BookPanel({
           }
         }}
       >
-        <section className="space-y-2.5 rounded-2xl border p-3 sm:p-4" style={{ borderColor: "var(--cc-border)", background: "var(--cc-soft)" }}>
-          <div><h3 className="text-[12px] font-black uppercase tracking-[0.1em]" style={{ color: "var(--cc-muted)" }}>Client and service</h3><p className="mt-0.5 text-[12px]" style={{ color: "var(--cc-muted)" }}>Choose who the session is for and who will provide it.</p></div>
+        <div className="min-h-0 flex-1 space-y-0 overflow-y-auto pr-1">
+        <section className="space-y-2.5 border-b py-4 first:pt-1 last:border-0" style={{ borderColor: "var(--cc-border)" }}>
+          <div><h3 className="text-sm font-bold text-cc-text">Client and service</h3><p className="mt-0.5 text-xs text-cc-muted">Choose who the session is for and who will provide it.</p></div>
         <div className="space-y-1.5">
           <Label htmlFor="appt-who">Client</Label>
           <Segmented
@@ -234,10 +236,10 @@ function BookPanel({
 
         </section>
 
-        <section className="space-y-2.5 rounded-2xl border p-3 sm:p-4" style={{ borderColor: "var(--cc-border)", background: "var(--cc-soft)" }}>
-          <div><h3 className="text-[12px] font-black uppercase tracking-[0.1em]" style={{ color: "var(--cc-muted)" }}>Time and delivery</h3><p className="mt-0.5 text-[12px]" style={{ color: "var(--cc-muted)" }}>Set the session time and how it will take place.</p></div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <div className="col-span-2 space-y-1 sm:col-span-1"><Label htmlFor="appt-day">Day</Label><Input id="appt-day" type="date" value={day} onChange={(e) => { setDay(e.target.value); setClash(null); }} required /></div>
+        <section className="space-y-2.5 border-b py-4" style={{ borderColor: "var(--cc-border)" }}>
+          <div><h3 className="text-sm font-bold text-cc-text">Time and delivery</h3><p className="mt-0.5 text-xs text-cc-muted">Set when the service will take place.</p></div>
+        <div className="grid grid-cols-2 gap-2">
+          <div className="col-span-2 space-y-1"><Label htmlFor="appt-day">Day</Label><Input id="appt-day" type="date" value={day} onChange={(e) => { setDay(e.target.value); setClash(null); }} required /></div>
           <div className="space-y-1"><Label htmlFor="appt-from">Start</Label><Input id="appt-from" type="time" step={300} value={from} onChange={(e) => { setFrom(e.target.value); setClash(null); }} required /></div>
           <div className="space-y-1">
             <Label htmlFor="appt-length">Length</Label>
@@ -257,8 +259,8 @@ function BookPanel({
 
         </section>
 
-        <section className="space-y-2.5 rounded-2xl border p-3 sm:p-4" style={{ borderColor: "var(--cc-border)", background: "var(--cc-soft)" }}>
-          <div><h3 className="text-[12px] font-black uppercase tracking-[0.1em]" style={{ color: "var(--cc-muted)" }}>Payment and notes</h3><p className="mt-0.5 text-[12px]" style={{ color: "var(--cc-muted)" }}>Add funding details and practical information for the office.</p></div>
+        <section className="space-y-2.5 py-4">
+          <div><h3 className="text-sm font-bold text-cc-text">Payment and notes</h3><p className="mt-0.5 text-xs text-cc-muted">Add the funding source and practical details for the office.</p></div>
         <div className="space-y-1.5">
           <Label htmlFor="appt-paid">Paid by</Label>
           <Segmented<FundingSource> id="appt-paid" value={paidBy} onChange={setPaidBy} options={(Object.keys(FUNDING_LABEL) as FundingSource[]).map((k): [FundingSource, string] => [k, FUNDING_LABEL[k]])} />
@@ -269,6 +271,7 @@ function BookPanel({
           <Textarea id="appt-notes" rows={2} placeholder="Interpreter, parking, which room. Not clinical notes." value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} />
         </div>
         </section>
+        </div>
 
         {clash && (
           <div className="rounded-xl p-3 text-[13px]" style={{ background: "var(--cc-amber-tint)", color: "var(--cc-amber)" }} role="alert">
@@ -279,15 +282,17 @@ function BookPanel({
             </div>
           </div>
         )}
-
-        <div className="sticky bottom-0 z-10 -mx-6 -mb-6 border-t border-cc-border bg-cc-surface px-6 pb-6 pt-3">
-          {!clash ? (
-            <Button type="submit" className="w-full" disabled={!ready} loading={book.isPending}>{audience === "provider" ? "Book client session" : "Book appointment"}</Button>
-          ) : (
-            <p className="text-center text-xs text-cc-muted">Resolve the time clash above to continue.</p>
-          )}
-        </div>
       </form>
+      <div className="-mx-6 -mb-6 shrink-0 border-t border-cc-border bg-cc-surface px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
+        {!clash ? (
+          <>
+            <Button type="submit" form="appt-book-form" className="w-full" disabled={!ready} loading={book.isPending}>{audience === "provider" ? "Book client session" : "Book appointment"}</Button>
+            {!ready && <p className="mt-2 text-center text-xs text-cc-muted">{who === "participant" ? "Choose a participant and practitioner to continue." : "Enter a client name and choose a practitioner to continue."}</p>}
+          </>
+        ) : (
+          <p className="text-center text-xs text-cc-muted">Resolve the time clash above to continue.</p>
+        )}
+      </div>
     </SheetContent>
   );
 }

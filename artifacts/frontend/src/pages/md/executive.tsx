@@ -33,6 +33,7 @@ import { COMPLIANCE_TREND_KEY, MD_DASHBOARD_KEY } from "@/lib/query-keys";
 import { useBranches } from "@/hooks/useBranches";
 import { zoneAbbreviation } from "@/lib/datetime";
 import { GovernanceTriage } from "@/components/hub/GovernanceTriage";
+import { GovernanceStrategyTabs } from "@/components/hub/GovernanceStrategyTabs";
 import { getHubComplianceAlerts } from "@/services/hubService";
 import { SectionInfo } from "@/components/ui/section-info";
 import type { Outcome, OutcomeStatus } from "@/lib/governance-outcomes";
@@ -156,7 +157,7 @@ const PERFORMANCE_STATUS: Record<OutcomeStatus, { label: string; tone: Tone; Ico
   no_data: { label: "No data", tone: "neutral", Icon: CircleDashed },
 };
 
-function PerformanceCards({ outcomes, onNavigate }: { outcomes: Outcome[]; onNavigate: (href: string) => void }) {
+function PerformanceScorecard({ outcomes, onNavigate }: { outcomes: Outcome[]; onNavigate: (href: string) => void }) {
   const counts = outcomes.reduce((acc, outcome) => {
     acc[outcome.status] += 1;
     return acc;
@@ -164,21 +165,22 @@ function PerformanceCards({ outcomes, onNavigate }: { outcomes: Outcome[]; onNav
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Performance summary">
-        {([
-          ["On target", counts.on_track, "good"],
-          ["Review", counts.attention, "warning"],
-          ["Action needed", counts.off_track, "danger"],
-          ["No data", counts.no_data, "neutral"],
-        ] as const).map(([label, value, tone]) => (
-          <div key={label} className="rounded-xl border border-cc-border bg-cc-surface px-3 py-2.5">
-            <p className="text-xs text-cc-muted">{label}</p>
-            <p className="mt-0.5 text-xl font-semibold tabular-nums" style={{ color: toneColor(tone) }}>{value}</p>
-          </div>
-        ))}
-      </div>
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-cc-border bg-cc-surface px-4 py-3 text-sm" aria-label="Performance summary">
+        <span className="font-semibold text-cc-text">{outcomes.length} measures</span>
+        <span aria-hidden className="text-cc-muted">·</span>
+        <span style={{ color: toneColor("good") }}>{counts.on_track} on target</span>
+        <span aria-hidden className="text-cc-muted">·</span>
+        <span style={{ color: toneColor("warning") }}>{counts.attention} to review</span>
+        <span aria-hidden className="text-cc-muted">·</span>
+        <span style={{ color: toneColor("danger") }}>{counts.off_track} need action</span>
+        {counts.no_data > 0 && <><span aria-hidden className="text-cc-muted">·</span><span className="text-cc-muted">{counts.no_data} without data</span></>}
+      </p>
 
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div className="@container overflow-hidden rounded-xl border border-cc-border bg-cc-surface">
+        <div className="hidden grid-cols-[minmax(10rem,1.25fr)_7rem_minmax(0,2fr)_auto] items-center gap-5 border-b border-cc-border bg-cc-soft/50 px-5 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-cc-muted @3xl:grid">
+          <span>Measure</span><span>Result</span><span>What it means</span><span className="text-right">Next step</span>
+        </div>
+        <ul className="divide-y divide-cc-border">
         {outcomes.map((outcome) => {
           const status = PERFORMANCE_STATUS[outcome.status];
           const Icon = status.Icon;
@@ -186,39 +188,41 @@ function PerformanceCards({ outcomes, onNavigate }: { outcomes: Outcome[]; onNav
           const pct = outcome.meter?.pct ?? outcome.ring?.pct;
           const color = toneColor(status.tone);
           return (
-            <button
-              key={outcome.id}
-              type="button"
-              onClick={() => onNavigate(outcome.action.href)}
-              className="group flex min-w-0 flex-col rounded-2xl border border-cc-border bg-cc-surface p-4 text-left transition hover:-translate-y-0.5 hover:border-cc-muted hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-cc-plum sm:p-5"
-            >
-              <span className="flex w-full items-start justify-between gap-3">
-                <span className="min-w-0 text-sm font-semibold leading-5 text-cc-text">{outcome.ring?.label ?? outcome.area}</span>
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold" style={{ color, background: `color-mix(in oklab, ${color} 10%, var(--cc-surface))` }}>
-                  <Icon size={13} aria-hidden /> {status.label}
+            <li key={outcome.id}>
+              <button
+                type="button"
+                onClick={() => onNavigate(outcome.action.href)}
+                className="group grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 text-left transition-colors hover:bg-cc-soft/50 focus-visible:relative focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cc-plum sm:px-5 @3xl:grid-cols-[minmax(10rem,1.25fr)_7rem_minmax(0,2fr)_auto] @3xl:gap-x-5"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold text-cc-text group-hover:underline">{outcome.ring?.label ?? outcome.area}</span>
+                  <span className="mt-0.5 block truncate text-xs text-cc-muted">{outcome.area}</span>
                 </span>
-              </span>
-              <span className="mt-4 flex items-baseline gap-2">
-                <span className="text-3xl font-semibold tabular-nums tracking-tight text-cc-text">{metric}</span>
-                {outcome.ring?.caption && <span className="text-xs text-cc-muted">{outcome.ring.caption}</span>}
-              </span>
-              <span className="mt-2 line-clamp-2 min-h-10 text-sm leading-5 text-cc-muted">{outcome.detail}</span>
-              {pct != null ? (
-                <span className="mt-3 block w-full">
-                  <span role="meter" aria-label={outcome.meter?.label ?? outcome.ring?.label ?? outcome.area} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0, Math.min(100, Math.round(pct)))} className="relative block h-2 overflow-visible rounded-full bg-cc-soft">
-                    <span className="block h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, pct))}%`, background: color }} />
-                    {outcome.meter?.target != null && <span aria-hidden className="absolute -top-1 h-4 w-0.5 rounded bg-cc-text/60" style={{ left: `calc(${Math.min(99, outcome.meter.target)}% - 1px)` }} />}
-                  </span>
-                  {outcome.meter?.target != null && <span className="mt-1 block text-right text-[11px] text-cc-muted">Target {outcome.meter.target}%</span>}
+                <span className="text-right @3xl:text-left">
+                  <span className="block text-xl font-semibold tabular-nums tracking-tight text-cc-text">{metric}</span>
+                  {outcome.ring?.caption && <span className="block text-[11px] text-cc-muted">{outcome.ring.caption}</span>}
                 </span>
-              ) : <span className="mt-3 h-5" aria-hidden />}
-              <span className="mt-4 flex w-full items-center justify-between border-t border-cc-border pt-3 text-xs font-semibold text-cc-text">
-                {outcome.action.label}
-                <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" aria-hidden />
-              </span>
-            </button>
+                <span className="col-span-2 min-w-0 @3xl:col-span-1">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold" style={{ color }}><Icon size={13} aria-hidden /> {status.label}</span>
+                  <span className="mt-0.5 block line-clamp-2 text-xs leading-5 text-cc-muted">{outcome.detail}</span>
+                  {pct != null && (
+                    <span className="mt-2 flex items-center gap-2">
+                      <span role="meter" aria-label={outcome.meter?.label ?? outcome.ring?.label ?? outcome.area} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0, Math.min(100, Math.round(pct)))} className="relative block h-1.5 min-w-0 flex-1 rounded-full bg-cc-soft">
+                        <span className="block h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, pct))}%`, background: color }} />
+                        {outcome.meter?.target != null && <span aria-hidden className="absolute -top-1 h-3.5 w-0.5 rounded bg-cc-text/60" style={{ left: `calc(${Math.min(99, outcome.meter.target)}% - 1px)` }} />}
+                      </span>
+                      {outcome.meter?.target != null && <span className="shrink-0 text-[11px] text-cc-muted">Target {outcome.meter.target}%</span>}
+                    </span>
+                  )}
+                </span>
+                <span className="col-span-2 flex items-center justify-between border-t border-cc-border pt-2 text-xs font-semibold text-cc-text @3xl:col-span-1 @3xl:border-0 @3xl:pt-0 @3xl:text-right">
+                  {outcome.action.label}<ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" aria-hidden />
+                </span>
+              </button>
+            </li>
           );
         })}
+        </ul>
       </div>
     </div>
   );
@@ -439,7 +443,6 @@ export default function MDExecutivePage() {
               <SectionInfo text="How the organisation is tracking against its targets over time. Today's to-do list lives on the Executive Hub." />
             </span>
           }
-          summary={<span className="text-xs">Results against targets · actions · trends</span>}
           description={<span className="text-xs">Updated {formatTime(data.generated_at)}</span>}
           actions={
             <>
@@ -457,6 +460,8 @@ export default function MDExecutivePage() {
             </>
           }
         />
+
+        <GovernanceStrategyTabs active="performance" />
 
         {multiBranch && (
           <label className="flex flex-wrap items-center gap-2 text-sm" style={{ color: MUTED }}>
@@ -479,9 +484,7 @@ export default function MDExecutivePage() {
           </label>
         )}
 
-        <Section title="Performance at a glance" description="Compare the areas that are on target, need review, or need action. Select a card to open its records.">
-          <PerformanceCards outcomes={scorecard} onNavigate={navigate} />
-        </Section>
+        <PerformanceScorecard outcomes={scorecard} onNavigate={navigate} />
 
         {workersBelow.length > 0 && (
           <Section
