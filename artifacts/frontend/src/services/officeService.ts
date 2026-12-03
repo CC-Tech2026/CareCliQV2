@@ -332,7 +332,16 @@ export type Practitioner = {
   role?: string;
 };
 
-export type AppointmentsSetup = { practitioners: Practitioner[]; uses_support_workers: boolean };
+export type OrganizationService = {
+  id: string;
+  name: string;
+  kind: ServiceType;
+  default_minutes: number;
+  delivery_mode?: DeliveryMode | null;
+  funding_source?: FundingSource | null;
+};
+
+export type AppointmentsSetup = { practitioners: Practitioner[]; uses_support_workers: boolean; services?: OrganizationService[] };
 
 export type Appointment = {
   id: string;
@@ -344,6 +353,8 @@ export type Appointment = {
   starts_at: string;
   ends_at: string;
   service_type: ServiceType;
+  service_id?: string | null;
+  service_name?: string | null;
   delivery_mode: DeliveryMode;
   funding_source?: FundingSource | null;
   status: AppointmentStatus;
@@ -359,6 +370,7 @@ export type AppointmentInput = {
   starts_at: string;
   ends_at: string;
   service_type: ServiceType;
+  service_id?: string | null;
   delivery_mode: DeliveryMode;
   funding_source?: FundingSource | null;
   office_notes?: string | null;

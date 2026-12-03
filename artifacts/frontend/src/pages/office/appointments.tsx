@@ -35,6 +35,7 @@ import {
   type AppointmentInput,
   type DeliveryMode,
   type FundingSource,
+  type OrganizationService,
   type Practitioner,
   type ServiceType,
 } from "@/services/officeService";
@@ -122,11 +123,13 @@ function BookPanel({
   defaults,
   onDone,
   audience,
+  services,
 }: {
   practitioners: Practitioner[];
   defaults: { day: string; time?: string; practitionerId?: string };
   onDone: () => void;
   audience: "office" | "provider";
+  services: OrganizationService[];
 }) {
   const { toast } = useToast();
   const invalidate = useInvalidate();
@@ -136,6 +139,7 @@ function BookPanel({
   const [clientName, setClientName] = useState("");
   const [practitionerId, setPractitionerId] = useState(defaults.practitionerId ?? (practitioners.length === 1 ? practitioners[0].id : ""));
   const [service, setService] = useState<ServiceType>("session");
+  const [serviceId, setServiceId] = useState(services[0]?.id ?? "");
   const [day, setDay] = useState(defaults.day);
   const [from, setFrom] = useState(defaults.time ?? "09:00");
   const [minutes, setMinutes] = useState(50);
@@ -144,6 +148,15 @@ function BookPanel({
   const [link, setLink] = useState("");
   const [notes, setNotes] = useState("");
   const [clash, setClash] = useState<string | null>(null);
+  const selectedService = services.find((item) => item.id === serviceId);
+
+  useEffect(() => {
+    if (!selectedService) return;
+    setService(selectedService.kind);
+    setMinutes(selectedService.default_minutes);
+    if (selectedService.delivery_mode) setWhere(selectedService.delivery_mode);
+    if (selectedService.funding_source) setPaidBy(selectedService.funding_source);
+  }, [serviceId]);
 
   const start = day && from ? localIso(day, from) : "";
   const end = start ? new Date(Date.parse(start) + minutes * 60000).toISOString() : "";
@@ -158,6 +171,7 @@ function BookPanel({
         starts_at: start,
         ends_at: end,
         service_type: service,
+        ...(selectedService ? { service_id: selectedService.id } : {}),
         delivery_mode: where,
         funding_source: paidBy,
         office_notes: notes.trim() || null,
@@ -167,7 +181,7 @@ function BookPanel({
       return bookAppointment(body);
     },
     onSuccess: (a) => {
-      toast({ title: audience === "provider" ? "Client session booked" : "Appointment booked", description: `${a.client_display_name} with ${a.practitioner_name ?? "the practitioner"}, ${fmtDay(a.starts_at)} at ${fmtTime(a.starts_at)}.` });
+      toast({ title: audience === "provider" ? "Client service booked" : "Appointment booked", description: `${a.client_display_name} with ${a.practitioner_name ?? "the practitioner"}, ${fmtDay(a.starts_at)} at ${fmtTime(a.starts_at)}.` });
       void invalidate();
       onDone();
     },
@@ -180,8 +194,8 @@ function BookPanel({
   return (
     <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-hidden sm:max-w-lg">
       <SheetHeader className="shrink-0">
-        <SheetTitle>{audience === "provider" ? "Book a client session" : "Book an appointment"}</SheetTitle>
-        <SheetDescription>{audience === "provider" ? "Book a client to receive a service from a practitioner." : "Who it's for, who they're seeing, and when."}</SheetDescription>
+        <SheetTitle>{audience === "provider" ? "Book a client service" : "Book a service"}</SheetTitle>
+        <SheetDescription>Choose the service, client and time. Use the calendar icon for meetings.</SheetDescription>
       </SheetHeader>
       <form
         id="appt-book-form"
@@ -196,7 +210,7 @@ function BookPanel({
       >
         <div className="min-h-0 flex-1 space-y-0 overflow-y-auto pr-1">
         <section className="space-y-2.5 border-b py-4 first:pt-1 last:border-0" style={{ borderColor: "var(--cc-border)" }}>
-          <div><h3 className="text-sm font-bold text-cc-text">Client and service</h3><p className="mt-0.5 text-xs text-cc-muted">Choose who the session is for and who will provide it.</p></div>
+          <div><h3 className="text-sm font-bold text-cc-text">Client and service</h3><p className="mt-0.5 text-xs text-cc-muted">Choose what support the client will receive and who will provide it.</p></div>
         <div className="space-y-1.5">
           <Label htmlFor="appt-who">Client</Label>
           <Segmented
@@ -214,16 +228,23 @@ function BookPanel({
               {(participants.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.preferred_name || p.full_name}</option>)}
             </select>
           ) : (
-            <Input id="appt-client-name" aria-label="Client's name" placeholder="Name, for example a supervision client" value={clientName} onChange={(e) => setClientName(e.target.value)} maxLength={160} />
+            <Input id="appt-client-name" aria-label="Client's name" placeholder="Client name" value={clientName} onChange={(e) => setClientName(e.target.value)} maxLength={160} />
           )}
         </div>
 
         <div className="grid grid-cols-2 gap-2">
           <div className="space-y-1">
             <Label htmlFor="appt-service">Service</Label>
-            <select id="appt-service" className={selectClass()} style={{ borderColor: "var(--cc-border)" }} value={service} onChange={(e) => setService(e.target.value as ServiceType)}>
-              {(Object.keys(SERVICE_LABEL) as ServiceType[]).map((k) => <option key={k} value={k}>{SERVICE_LABEL[k]}</option>)}
-            </select>
+            {audience === "provider" && services.length === 0 ? (
+              <div className={`${selectClass()} flex items-center text-sm text-cc-text`} style={{ borderColor: "var(--cc-border)" }}>Support service</div>
+            ) : (
+              <select id="appt-service" className={selectClass()} style={{ borderColor: "var(--cc-border)" }} value={selectedService ? serviceId : service} onChange={(e) => {
+                if (services.length) setServiceId(e.target.value);
+                else setService(e.target.value as ServiceType);
+              }}>
+                {services.length ? services.map((item) => <option key={item.id} value={item.id}>{item.name}</option>) : (Object.keys(SERVICE_LABEL) as ServiceType[]).map((k) => <option key={k} value={k}>{k === "session" ? "Support service" : SERVICE_LABEL[k]}</option>)}
+              </select>
+            )}
           </div>
           <div className="space-y-1">
             <Label htmlFor="appt-with">With</Label>
@@ -242,7 +263,7 @@ function BookPanel({
           <div className="col-span-2 space-y-1"><Label htmlFor="appt-day">Day</Label><Input id="appt-day" type="date" value={day} onChange={(e) => { setDay(e.target.value); setClash(null); }} required /></div>
           <div className="space-y-1"><Label htmlFor="appt-from">Start</Label><Input id="appt-from" type="time" step={300} value={from} onChange={(e) => { setFrom(e.target.value); setClash(null); }} required /></div>
           <div className="space-y-1">
-            <Label htmlFor="appt-length">Length</Label>
+            <Label htmlFor="appt-length">Duration</Label>
             <select id="appt-length" className={selectClass()} style={{ borderColor: "var(--cc-border)" }} value={minutes} onChange={(e) => { setMinutes(Number(e.target.value)); setClash(null); }}>
               {LENGTHS.map((m) => <option key={m} value={m}>{m < 60 || m % 60 ? `${m} min` : `${m / 60} hour${m === 60 ? "" : "s"}`}</option>)}
             </select>
@@ -286,7 +307,7 @@ function BookPanel({
       <div className="-mx-6 -mb-6 shrink-0 border-t border-cc-border bg-cc-surface px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
         {!clash ? (
           <>
-            <Button type="submit" form="appt-book-form" className="w-full" disabled={!ready} loading={book.isPending}>{audience === "provider" ? "Book client session" : "Book appointment"}</Button>
+        <Button type="submit" form="appt-book-form" className="w-full" disabled={!ready} loading={book.isPending}>{audience === "provider" ? "Book client service" : "Book appointment"}</Button>
             {!ready && <p className="mt-2 text-center text-xs text-cc-muted">{who === "participant" ? "Choose a participant and practitioner to continue." : "Enter a client name and choose a practitioner to continue."}</p>}
           </>
         ) : (
@@ -350,7 +371,7 @@ function AppointmentPanel({ appt, practitioners, tz, onDone }: { appt: Appointme
       <div className="mt-5 space-y-6">
         <div className="flex flex-wrap gap-1.5">
           <Chip tone={statusTone(appt.status)}>{STATUS_LABEL[appt.status]}</Chip>
-          <Chip>{SERVICE_LABEL[appt.service_type]}</Chip>
+          <Chip>{appt.service_name || SERVICE_LABEL[appt.service_type]}</Chip>
           <Chip>{DELIVERY_LABEL[appt.delivery_mode]}</Chip>
           {appt.funding_source && <Chip tone="purple">{FUNDING_LABEL[appt.funding_source]}</Chip>}
         </div>
@@ -550,7 +571,7 @@ function DayGrid({
                     <span className="relative block px-2.5 py-1.5 pl-3">
                     <div className={`truncate text-[12px] font-bold ${cancelled ? "line-through" : ""}`}>{a.client_display_name}</div>
                     <div className="truncate">
-                      {fmtTime(a.starts_at, tz)} · {SERVICE_LABEL[a.service_type]}
+                      {fmtTime(a.starts_at, tz)} · {a.service_name || SERVICE_LABEL[a.service_type]}
                     </div>
                     {h > 52 && (
                       <div className="truncate opacity-80">
@@ -610,7 +631,7 @@ function WeekList({ week, appointments, tz, onOpen, today }: { week: string; app
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-1">
                           <Chip tone={statusTone(a.status)}>{STATUS_LABEL[a.status]}</Chip>
-                          <span className="truncate text-[10.5px] opacity-75">{SERVICE_LABEL[a.service_type]}</span>
+                          <span className="truncate text-[10.5px] opacity-75">{a.service_name || SERVICE_LABEL[a.service_type]}</span>
                         </div>
                       </button>
                     </li>
@@ -757,8 +778,8 @@ export function AppointmentsWorkspace({ basePath, personal = false, audience = "
   const step = (n: number) => setDay(addDays(day, view === "day" ? n : n * 7));
   const isCurrent = view === "day" ? day === today : week === weekStart(today);
   const heading = view === "day" ? fmtDay(`${day}T12:00:00Z`) : `${fmtDate(week).replace(/ \d{4}$/, "")} to ${fmtDate(addDays(week, 6))}`;
-  const pageTitle = audience === "provider" ? "Client sessions" : "Appointments";
-  const bookingLabel = audience === "provider" ? "Book client session" : "Book appointment";
+  const pageTitle = audience === "provider" ? "Client services" : "Appointments";
+  const bookingLabel = audience === "provider" ? "Book client service" : "Book service";
 
   return (
     <>
@@ -768,10 +789,10 @@ export function AppointmentsWorkspace({ basePath, personal = false, audience = "
         info={
           scope === "mine"
             ? audience === "provider"
-              ? "Sessions where a client is booked to receive your service. Use the calendar icon for participant or team meetings."
+              ? "Services where a client is booked to receive support from you. Use the calendar icon for participant or team meetings."
               : "Your client sessions, assessments and supervision. Select an appointment to update its status or details."
             : audience === "provider"
-              ? "Schedule a client to receive a service from a practitioner. Use the calendar icon for participant or team meetings."
+              ? "Schedule a client to receive one of your services. Use the calendar icon for participant or team meetings."
               : "Schedule client sessions, assessments and supervision with a practitioner. Select an appointment to update it, or choose an open time to book."
         }
         subtitle={
@@ -863,6 +884,7 @@ export function AppointmentsWorkspace({ basePath, personal = false, audience = "
           <BookPanel
             key={`${bookDefaults.day}-${bookDefaults.time}-${bookDefaults.practitionerId}`}
             practitioners={practitioners}
+            services={setup.data?.services ?? []}
             defaults={{ ...bookDefaults, practitionerId: bookDefaults.practitionerId ?? (scope === "mine" ? me?.id : undefined) }}
             onDone={close}
             audience={audience}
