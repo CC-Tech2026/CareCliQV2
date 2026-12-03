@@ -7,7 +7,7 @@ import { PageErrorBoundary } from "@/components/ErrorBoundary";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { ManagementPageSearch, type QuickAction } from "./ManagementPageSearch";
 import { IntegrationsMenu } from "./IntegrationsMenu";
-﻿import { useEffect, useState, useRef } from "react";
+﻿import { useEffect, useMemo, useState, useRef } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import {
   Moon,
