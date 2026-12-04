@@ -16,7 +16,8 @@ import { RoleSwitchList } from "@/components/layout/RoleSwitcher";
 import { SectionInfo } from "@/components/ui/section-info";
 import { useOrgQuery } from "@/hooks/useOrgQuery";
 import { apiFetch } from "@/lib/api-fetch";
-import { getAppointmentsSetup, listInbox } from "@/services/officeService";
+import { listInbox } from "@/services/officeService";
+import { useUsesSupportWorkers } from "@/hooks/useUsesSupportWorkers";
 import { getOrganizationBranding, type OrganizationBranding } from "@/services/organizationBrandingService";
 
 const NAV = [
@@ -29,12 +30,9 @@ const NAV = [
   { href: "/office/inbox", label: "Inbox", icon: Inbox },
 ] as const;
 
-/** Whether the practice has support workers on shifts. True until the
- *  director turns it off, so nothing disappears while it loads. */
-export function useUsesSupportWorkers(enabled = true) {
-  const setup = useOrgQuery(["appointments", "setup"], { queryFn: getAppointmentsSetup, enabled, staleTime: 5 * 60_000 });
-  return setup.data?.uses_support_workers !== false;
-}
+/** Whether the practice has support workers on shifts (one definition,
+ *  shared with the director's and coordinators' menus). */
+export { useUsesSupportWorkers };
 
 const DEFAULT_ROLE_NAME = "Practice coordinator";
 
