@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field, model_validator
 from ..core.access import can_schedule, get_user_id, get_user_organization_id
 from ..core.security import get_current_user
 from ..services import audit_service, practice_admin_settings
+from . import organization_services
 from ..services.supabase_client import get_supabase_admin
 
 router = APIRouter(prefix="/appointments", tags=["appointments"])
@@ -40,6 +41,42 @@ _COLUMNS = (
     "id, participant_id, client_name, practitioner_id, starts_at, ends_at, service_type, "
     "delivery_mode, funding_source, status, cancellation_reason, office_notes, telehealth_link, created_at"
 )
+# Migration 282: the provider's own service booked, and its name at the time.
+_SERVICE_COLUMNS = ", service_id, service_name"
+
+
+_service_columns_seen = False
+
+
+def _has_service_columns(db) -> bool:
+    """True once the database has migration 282's columns (remembered when
+    seen; checked again otherwise, so a later migration is picked up)."""
+    global _service_columns_seen
+    if not _service_columns_seen:
+        try:
+            db.table("appointments").select("service_id, service_name").limit(1).execute()
+            _service_columns_seen = True
+        except Exception:
+            return False
+    return True
+
+
+def _select(db, org_id: str):
+    """Appointments with the service columns when the database has them."""
+    cols = _COLUMNS + (_SERVICE_COLUMNS if _has_service_columns(db) else "")
+    return db.table("appointments").select(cols).eq("organization_id", org_id)
+
+
+def _apply_service(org_id: str, service_id: Optional[str], target: dict) -> None:
+    """Fill service_id, service_name and service_type from the provider's own list."""
+    if not service_id:
+        return
+    service = organization_services.service_in_org(org_id, service_id)
+    if not service:
+        raise HTTPException(status_code=422, detail="That service isn't on your list any more.")
+    target["service_id"] = service["id"]
+    target["service_name"] = service["name"]
+    target["service_type"] = service.get("kind") or "session"
 # Roles whose members can be practitioners. Never a participant login.
 _PRACTITIONER_ROLES = ("support_coordinator", "managing_director", "support_worker", "practice_admin")
 
@@ -180,6 +217,9 @@ class AppointmentIn(BaseModel):
     starts_at: str
     ends_at: str
     service_type: ServiceType = "session"
+    # One of the provider's own services (Settings > Services). Wins over
+    # service_type, which is then set from the service's kind.
+    service_id: Optional[str] = None
     delivery_mode: DeliveryMode = "clinic"
     funding_source: Optional[FundingSource] = None
     office_notes: Optional[str] = Field(default=None, max_length=1000)
@@ -199,6 +239,7 @@ class AppointmentChange(BaseModel):
     starts_at: Optional[str] = None
     ends_at: Optional[str] = None
     service_type: Optional[ServiceType] = None
+    service_id: Optional[str] = None
     delivery_mode: Optional[DeliveryMode] = None
     funding_source: Optional[FundingSource] = None
     status: Optional[Status] = None
@@ -215,6 +256,8 @@ async def appointments_setup(current_user: dict = Depends(get_current_user)):
     return {
         "practitioners": practitioners(org_id),
         "uses_support_workers": practice_admin_settings.uses_support_workers(org_id),
+        # The provider's own services; empty means the built-in types are used.
+        "services": organization_services.active_services(org_id),
     }
 
 
@@ -229,8 +272,7 @@ async def list_appointments(
     org_id = _org(current_user)
     db = get_supabase_admin()
     q = (
-        db.table("appointments").select(_COLUMNS)
-        .eq("organization_id", org_id)
+        _select(db, org_id)
         .gte("starts_at", start)
         .lt("starts_at", end)
         .order("starts_at")
@@ -272,6 +314,7 @@ async def book_appointment(body: AppointmentIn, current_user: dict = Depends(get
         "telehealth_link": (body.telehealth_link or "").strip() or None,
         "created_by": str(get_user_id(current_user)),
     }
+    _apply_service(org_id, body.service_id, row)
     created = (db.table("appointments").insert(row).execute().data or [None])[0]
     if not created:
         raise HTTPException(status_code=500, detail="The appointment wasn't saved. Try again.")
@@ -290,11 +333,17 @@ async def book_appointment(body: AppointmentIn, current_user: dict = Depends(get
 async def change_appointment(appointment_id: str, body: AppointmentChange, current_user: dict = Depends(get_current_user)):
     org_id = _org(current_user)
     db = get_supabase_admin()
-    rows = db.table("appointments").select(_COLUMNS).eq("id", appointment_id).eq("organization_id", org_id).limit(1).execute().data or []
+    rows = _select(db, org_id).eq("id", appointment_id).limit(1).execute().data or []
     if not rows:
         raise HTTPException(status_code=404, detail="Appointment not found.")
     current = rows[0]
     update = body.model_dump(exclude_unset=True, exclude={"allow_clash"})
+    if "service_id" in update:
+        service_id = update.pop("service_id")
+        if service_id:
+            _apply_service(org_id, service_id, update)
+        else:
+            update.update(service_id=None, service_name=None)
 
     if body.status == "cancelled" and not (body.cancellation_reason or current.get("cancellation_reason") or "").strip():
         raise HTTPException(status_code=422, detail="Say why it's cancelled.")

@@ -30,6 +30,7 @@ import { DeviceNotifications } from "@/components/notifications/DeviceNotificati
 import { NotificationPreferencesEditor, type NotificationPrefGroup } from "@/components/notifications/NotificationPreferencesEditor";
 import { NavLayoutCard } from "@/components/settings/NavLayoutSettings";
 import { IntegrationsSection } from "@/components/settings/IntegrationsSection";
+import { ServicesSection } from "@/components/settings/ServicesSection";
 import { SettingsCard, SettingsField, SettingsLoading, SettingsRow, SettingsSaveBar, SettingsSection, SettingsTag } from "@/components/settings/SettingsKit";
 import {
   PenLine,
@@ -61,6 +62,7 @@ import {
   Video,
   Clock,
   Plug,
+  ListChecks,
 } from "lucide-react";
 import { AccessibilityPanel } from "@/components/AccessibilityPanel";
 import { ProfilePhotoUpload } from "@/components/ProfilePhotoUpload";
@@ -135,7 +137,7 @@ function isValidABNFormat(abn: string): boolean {
 // ---------------------------------------------------------------------------
 // Sidebar nav items
 // ---------------------------------------------------------------------------
-type SectionId = "account" | "security" | "provider" | "defaults" | "compliance" | "notifications" | "accessibility" | "privacy" | "billing" | "branding" | "branches" | "bugReport" | "improvementFeedback" | "delegatedAccess" | "integrations";
+type SectionId = "services" | "account" | "security" | "provider" | "defaults" | "compliance" | "notifications" | "accessibility" | "privacy" | "billing" | "branding" | "branches" | "bugReport" | "improvementFeedback" | "delegatedAccess" | "integrations";
 
 const SETTINGS_DESCRIPTIONS: Partial<Record<SectionId, string>> = {
   account: "Profile and contact details", security: "Password, sign-in and devices",
@@ -145,6 +147,7 @@ const SETTINGS_DESCRIPTIONS: Partial<Record<SectionId, string>> = {
   billing: "CareCliQ plan and subscription",
   branding: "Logo and organisation appearance", delegatedAccess: "Temporary access for staff",
   integrations: "Xero and other connected systems",
+  services: "What you offer, for bookings",
   bugReport: "Get help with a technical issue", improvementFeedback: "Suggest an improvement",
 };
 
@@ -165,6 +168,7 @@ const NAV_ITEMS: { id: SectionId; labelKey: string; icon: React.ComponentType<{ 
   { id: "improvementFeedback", labelKey: "settings.nav.improvementFeedback", icon: Lightbulb, mdOnly: true },
   { id: "billing",       labelKey: "settings.nav.billing",           icon: CreditCard, mdOnly: true, requiredCapability: "platform_billing" },
   { id: "branding",      labelKey: "settings.nav.branding",          icon: ImageIcon, mdOnly: true, requiredCapability: "org_branding" },
+  { id: "services",      labelKey: "settings.nav.services",          icon: ListChecks, mdOnly: true },
   { id: "integrations",  labelKey: "settings.nav.integrations",      icon: Plug, mdOnly: true },
   // "branches" intentionally left out of NAV_ITEMS for now — multi-office
   // management is deferred; single-office providers use the "Business
@@ -2242,6 +2246,8 @@ export default function Settings() {
         {activeSection === "branding" && (isMD || hasDelegatedCapability("org_branding")) && (
           <OrganizationBrandingSection />
         )}
+
+        {activeSection === "services" && isMD && <ServicesSection />}
 
         {activeSection === "integrations" && isMD && <IntegrationsSection onSuggest={() => selectSection("improvementFeedback")} />}
 
