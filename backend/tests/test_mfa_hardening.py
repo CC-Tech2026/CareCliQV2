@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import os
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -19,11 +20,17 @@ from backend.app.services import device_security_service as dss
 KEY = base64.b64encode(b"k" * 32).decode()
 
 
+def _no_database():
+    raise RuntimeError("database unavailable")
+
+
 @pytest.fixture(autouse=True)
 def _clean_state():
     dss._mfa_failures.clear()
     dss._mfa_last_step.clear()
-    yield
+    # Unless a test gives one, there's no database: the per-machine fallback.
+    with patch.object(dss, "_admin", side_effect=_no_database):
+        yield
     dss._mfa_failures.clear()
     dss._mfa_last_step.clear()
 
@@ -58,6 +65,10 @@ class _Users:
         q.limit.return_value = q
         q.execute.side_effect = lambda: SimpleNamespace(data=dict(parent.row) if name == "users" else [])
         return q
+
+    def rpc(self, name, params):
+        # Before migration 283: the functions don't exist.
+        raise RuntimeError(f"function {name} does not exist")
 
 
 def _with_db(row):
@@ -185,3 +196,71 @@ def test_an_old_plain_secret_still_works_and_is_encrypted_on_use():
 def test_without_a_usable_key_secrets_are_stored_as_before():
     with patch.dict(os.environ, {"PII_ENCRYPTION_KEY": ""}):
         assert dss._seal_secret("ABC") == "ABC"
+
+
+# ── Shared through the database (migration 283) ─────────────────────────
+
+
+class _Rpc:
+    """The three database functions, as Postgres would run them."""
+
+    def __init__(self):
+        self.failures, self.locked_until, self.last_step, self.calls = 0, None, -1, []
+
+    def rpc(self, name, params):
+        self.calls.append(name)
+        q = MagicMock()
+        if name == "mfa_record_failure":
+            self.failures += 1
+            if self.failures >= params["p_max_failures"]:
+                self.locked_until = "2999-01-01T00:00:00+00:00"
+            q.execute.return_value = SimpleNamespace(data=self.locked_until)
+        elif name == "mfa_record_success":
+            self.failures, self.locked_until = 0, None
+            q.execute.return_value = SimpleNamespace(data=None)
+        elif name == "mfa_claim_totp_step":
+            ok = params["p_step"] > self.last_step
+            if ok:
+                self.last_step = params["p_step"]
+            q.execute.return_value = SimpleNamespace(data=ok)
+        return q
+
+    def table(self, name):
+        q = MagicMock()
+        q.select.return_value = q
+        q.eq.return_value = q
+        q.maybe_single.return_value = q
+        q.execute.return_value = SimpleNamespace(data={"mfa_locked_until": self.locked_until})
+        return q
+
+
+def test_the_database_lock_holds_on_a_machine_that_saw_no_failures():
+    db = _Rpc()
+    with patch.object(dss, "_admin", return_value=db):
+        for _ in range(dss.MFA_MAX_FAILURES):
+            dss.record_mfa_result("u-1", False)
+        # A different API machine: nothing counted in its own memory.
+        dss._mfa_failures.clear()
+        with pytest.raises(dss.MfaLocked):
+            dss.mfa_attempt_allowed("u-1")
+        dss.record_mfa_result("u-1", True)
+        dss.mfa_attempt_allowed("u-1")
+    assert db.calls.count("mfa_record_failure") == dss.MFA_MAX_FAILURES
+
+
+def test_a_code_used_on_one_machine_is_refused_on_another():
+    db = _Rpc()
+    with patch.object(dss, "_admin", return_value=db):
+        assert dss._accept_step("u-1", 1000) is True
+        dss._mfa_last_step.clear()  # another machine
+        assert dss._accept_step("u-1", 1000) is False
+        assert dss._accept_step("u-1", 1001) is True
+
+
+def test_migration_283_locks_parallel_guesses_and_is_api_only():
+    sql = (Path(__file__).resolve().parents[1] / "supabase" / "migrations" / "283_mfa_attempt_limits.sql").read_text(encoding="utf-8")
+    for fn in ("mfa_record_failure", "mfa_record_success", "mfa_claim_totp_step"):
+        assert f"CREATE OR REPLACE FUNCTION public.{fn}" in sql
+        assert f"REVOKE ALL ON FUNCTION public.{fn}" in sql
+    assert "SET search_path = public, pg_temp" in sql
+    assert "ADD COLUMN IF NOT EXISTS mfa_locked_until" in sql

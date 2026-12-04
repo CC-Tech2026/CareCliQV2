@@ -30,8 +30,8 @@ LOGIN_HISTORY_LIMIT = 20
 # MFA_MAX_FAILURES wrong codes within MFA_LOCK_SECONDS, that account's code step
 # is locked for MFA_LOCK_SECONDS. A 6-digit code has a million values, so
 # without this a stolen password plus a 5-minute challenge was enough to try
-# them. Kept in memory: production runs one API machine, and each challenge
-# also expires after 5 minutes.
+# them. Counted in the database (migration 283) so every API machine shares
+# it, with this machine's own count as a fallback.
 MFA_MAX_FAILURES = 5
 MFA_LOCK_SECONDS = 600
 _mfa_failures: dict[str, list[float]] = {}
@@ -48,8 +48,33 @@ class MfaLocked(Exception):
         self.retry_after = retry_after
 
 
+def _db_lock_remaining(user_id: str) -> int | None:
+    """Seconds left on the database lock (migration 283), 0 when unlocked, or
+    None when the database doesn't have the columns yet."""
+    try:
+        row = (
+            _admin().table("users").select("mfa_locked_until")
+            .eq("id", str(user_id)).maybe_single().execute()
+        )
+    except Exception:
+        return None
+    raw = (row.data or {}).get("mfa_locked_until") if row else None
+    if not raw:
+        return 0
+    try:
+        until = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+    except ValueError:
+        return 0
+    return max(0, int((until - _now()).total_seconds()))
+
+
 def mfa_attempt_allowed(user_id: str) -> None:
-    """Raise MfaLocked while this account has too many recent wrong codes."""
+    """Raise MfaLocked while this account has too many recent wrong codes.
+    The database count (shared by every API machine) when it's there; this
+    machine's own count as well, in case the database can't be reached."""
+    remaining = _db_lock_remaining(user_id)
+    if remaining:
+        raise MfaLocked(remaining)
     now = time.monotonic()
     with _mfa_lock:
         recent = [t for t in _mfa_failures.get(str(user_id), []) if t > now - MFA_LOCK_SECONDS]
@@ -59,6 +84,16 @@ def mfa_attempt_allowed(user_id: str) -> None:
 
 
 def record_mfa_result(user_id: str, ok: bool) -> None:
+    try:
+        if ok:
+            _admin().rpc("mfa_record_success", {"p_user_id": str(user_id)}).execute()
+        else:
+            _admin().rpc(
+                "mfa_record_failure",
+                {"p_user_id": str(user_id), "p_max_failures": MFA_MAX_FAILURES, "p_window_seconds": MFA_LOCK_SECONDS},
+            ).execute()
+    except Exception as exc:  # before migration 283: this machine's count below
+        logger.debug("MFA attempt count not saved to the database: %s", exc)
     with _mfa_lock:
         if ok:
             _mfa_failures.pop(str(user_id), None)
@@ -230,7 +265,20 @@ def verify_totp_code(secret: str, code: str) -> bool:
 
 
 def _accept_step(user_id: str, step: int) -> bool:
-    """True the first time a step is used for this user; a replay is refused."""
+    """True the first time a step is used for this user; a replay is refused.
+    Claimed in the database (atomic, shared by every API machine) when it has
+    migration 283, otherwise remembered on this machine."""
+    try:
+        res = _admin().rpc("mfa_claim_totp_step", {"p_user_id": str(user_id), "p_step": int(step)}).execute()
+        claimed = res.data
+        if isinstance(claimed, list):
+            claimed = claimed[0] if claimed else None
+        if isinstance(claimed, bool):
+            with _mfa_lock:
+                _mfa_last_step[str(user_id)] = max(step, _mfa_last_step.get(str(user_id), -1))
+            return claimed
+    except Exception as exc:
+        logger.debug("TOTP step not claimed in the database: %s", exc)
     with _mfa_lock:
         if step <= _mfa_last_step.get(str(user_id), -1):
             return False
