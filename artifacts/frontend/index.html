@@ -16,6 +16,34 @@
     <link rel="icon" type="image/png" href="/favicon.png" />
     <!-- Home Screen install; iPhone/iPad only allow web notifications from it. -->
     <link rel="manifest" href="/manifest.webmanifest" />
+    <style>
+      #carecliq-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483000;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 12px;
+        background: #fff;
+        color: #282738;
+        font: 500 14px/1.4 Inter, system-ui, sans-serif;
+        opacity: 1;
+        visibility: visible;
+        transition: opacity 280ms ease, visibility 280ms ease;
+      }
+      #carecliq-splash.is-ready { opacity: 0; visibility: hidden; }
+      #carecliq-splash video { width: min(260px, 58vw); height: 190px; object-fit: contain; }
+      #carecliq-splash .splash-mark { display: none; width: 72px; height: 72px; object-fit: contain; }
+      #carecliq-splash .splash-progress { width: 104px; height: 3px; overflow: hidden; border-radius: 3px; background: #f4e8ef; }
+      #carecliq-splash .splash-progress::after { content: ""; display: block; width: 42%; height: 100%; border-radius: inherit; background: #e8457a; animation: carecliq-loading 1.2s ease-in-out infinite; }
+      @keyframes carecliq-loading { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
+      @media (prefers-reduced-motion: reduce) {
+        #carecliq-splash { transition: none; }
+        #carecliq-splash video, #carecliq-splash .splash-progress::after { display: none; animation: none; }
+        #carecliq-splash .splash-mark { display: block; }
+      }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -25,6 +53,14 @@
     <link href="https://fonts.cdnfonts.com/css/opendyslexic" rel="stylesheet" />
   </head>
   <body>
+    <div id="carecliq-splash" role="status" aria-label="Loading CareCliQ">
+      <video autoplay loop muted playsinline preload="auto" poster="/carecliq-mark.png" aria-hidden="true">
+        <source src="/carecliq-loop.mp4" type="video/mp4" />
+      </video>
+      <img class="splash-mark" src="/carecliq-mark.png" alt="" />
+      <span>Getting your CareCliQ workspace ready</span>
+      <span class="splash-progress" aria-hidden="true"></span>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

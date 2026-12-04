@@ -36,3 +36,13 @@ setWebClient(true);
 setAuthTokenGetter(() => bearerToken());
 
 createRoot(document.getElementById("root")!).render(<App />);
+
+// The static HTML splash is visible before the application bundle starts.
+// Keep it briefly after React mounts, then fade it away into the app.
+const appSplash = document.getElementById("carecliq-splash");
+if (appSplash) {
+  window.setTimeout(() => {
+    appSplash.classList.add("is-ready");
+    window.setTimeout(() => appSplash.remove(), 320);
+  }, 500);
+}

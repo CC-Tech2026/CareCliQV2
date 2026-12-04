@@ -114,24 +114,24 @@ export function GetStartedShell({
         />
       </div>
 
-      <header className="relative grid grid-cols-[auto_1fr_auto] items-center gap-3 px-4 py-3 sm:px-6 lg:px-10">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center" role="img" aria-label="CareCliQ">
-          <video
-            autoPlay
-            loop
-            muted
-            playsInline
-            preload="metadata"
-            poster="/carecliQ_logo_new.png"
-            aria-hidden="true"
-            className="hidden h-12 w-12 object-contain motion-safe:block motion-reduce:hidden"
-          >
-            <source src="/carecliq-loop.mp4" type="video/mp4" />
-          </video>
-          <img src="/carecliQ_logo_new.png" alt="" className="hidden h-12 w-12 object-contain motion-reduce:block" />
-        </div>
-        <div className="hidden min-w-0 items-center justify-center md:flex">
-          <span className="truncate text-[12.5px] font-medium" style={{ color: muted }}>
+      <header className="relative flex min-h-[76px] items-center justify-between gap-4 px-4 py-2 sm:min-h-[88px] sm:px-6 lg:min-h-[100px] lg:px-10">
+        <div className="flex min-w-0 items-center gap-4 sm:gap-6">
+          <div className="flex shrink-0 items-center gap-2.5" role="img" aria-label="CareCliQ">
+            <img
+              src="/carecliq-mark.png"
+              alt=""
+              className="h-[48px] w-[48px] object-contain sm:h-[58px] sm:w-[58px] lg:h-[64px] lg:w-[64px]"
+              draggable={false}
+            />
+            <span
+              aria-hidden="true"
+              className="text-[19px] font-extrabold tracking-[-0.055em] sm:text-[22px] lg:text-[24px]"
+              style={{ background: "linear-gradient(100deg, #E8457A 8%, #7650A4 88%)", backgroundClip: "text", color: "transparent", fontFamily: "var(--font-display)" }}
+            >
+              CareCliQ
+            </span>
+          </div>
+          <span className="hidden min-w-0 truncate text-[12.5px] font-medium sm:block" style={{ color: muted }}>
             <span className="font-bold">Step {step} of {STEP_LABELS.length}</span>
             <span className="mx-2 opacity-60" aria-hidden="true">·</span>
             {STEP_LABELS[step - 1]}
