@@ -160,7 +160,7 @@ function ServicePanel({
           <SettingsField label="Name" htmlFor="svc-name" error={draft.name ? nameError : undefined}>
             <Input id="svc-name" value={draft.name} maxLength={80} onChange={(e) => set("name")(e.target.value)} placeholder="e.g. Psychotherapy" autoFocus />
           </SettingsField>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="space-y-4">
             <SettingsField label="Usual length" htmlFor="svc-minutes" error={minutesError} hint={minutesError ? undefined : "Minutes"}>
               <Input id="svc-minutes" type="number" min={5} max={600} step={5} value={draft.minutes} onChange={(e) => set("minutes")(e.target.value)} />
             </SettingsField>
