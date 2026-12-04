@@ -119,7 +119,13 @@ export function scanNoteHighlights(text: string): Highlight[] {
 }
 
 export function escapeHtml(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  // Quotes too: the result also goes inside a title="..." attribute.
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 export function buildHighlightedHtml(text: string, highlights: Highlight[]): string {

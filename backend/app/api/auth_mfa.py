@@ -183,6 +183,16 @@ async def login_mfa_native(
     if not user_id or not supabase_access_token or not supabase_refresh_token:
         raise HTTPException(status_code=401, detail="MFA challenge expired. Sign in again.")
 
+    from ..services import device_security_service as dss
+
+    try:
+        dss.mfa_attempt_allowed(str(user_id))
+    except dss.MfaLocked as locked:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many wrong codes. Try again in {max(1, locked.retry_after // 60)} minutes.",
+            headers={"Retry-After": str(locked.retry_after)},
+        )
     try:
         elevated = native_mfa.challenge_and_verify_login(
             supabase_access_token,
@@ -191,7 +201,9 @@ async def login_mfa_native(
             code=body.code,
         )
     except Exception as exc:
+        dss.record_mfa_result(str(user_id), False)
         raise _supabase_error(exc)
+    dss.record_mfa_result(str(user_id), True)
 
     profile = await auth_api._get_user_profile(str(user_id))
     role = payload.get("role") or profile.get("role") or "support_worker"

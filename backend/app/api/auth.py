@@ -1001,7 +1001,19 @@ async def login_mfa(body: MfaLoginRequest, request: Request, background_tasks: B
         raise HTTPException(status_code=401, detail="MFA challenge expired. Sign in again.")
 
     user_id = payload.get("sub")
-    if not user_id or not dss.verify_mfa_login(str(user_id), body.code):
+    if not user_id:
+        raise HTTPException(status_code=401, detail="MFA challenge expired. Sign in again.")
+    try:
+        dss.mfa_attempt_allowed(str(user_id))
+    except dss.MfaLocked as locked:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Too many wrong codes. Try again in {max(1, locked.retry_after // 60)} minutes.",
+            headers={"Retry-After": str(locked.retry_after)},
+        )
+    ok = await asyncio.to_thread(dss.verify_mfa_login, str(user_id), body.code)
+    dss.record_mfa_result(str(user_id), ok)
+    if not ok:
         raise HTTPException(status_code=401, detail="Invalid verification code.")
 
     profile = await _get_user_profile(str(user_id))

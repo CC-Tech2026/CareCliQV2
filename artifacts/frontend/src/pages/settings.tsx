@@ -632,8 +632,11 @@ function SecuritySection() {
           clearly-labeled panel rather than merged into the OLD one above,
           per the migration plan — both can coexist in the codebase while
           only one is ever active per user (enforced server-side). */}
+      {/* Shown only to people who set up the newer system, so everyone else
+          sees one two-factor option, not two. */}
+      {nativeMfaStatus?.enabled && (
       <SettingsCard
-        title={`${translate("security.twoFactor")} (Supabase, new)`}
+        title={translate("security.twoFactor")}
         description={nativeMfaStatus?.enabled ? undefined : "Add an extra layer of protection with an authenticator app, verified directly by Supabase."}
         action={nativeMfaStatus?.enabled ? <SettingsTag tone="good"><Check className="h-3 w-3" /> {translate("security.twoFactorActive")}</SettingsTag> : undefined}
       >
@@ -682,6 +685,7 @@ function SecuritySection() {
           </form>
         )}
       </SettingsCard>
+      )}
 
       {/* Trusted devices */}
       <SettingsCard title={translate("security.trustedDevices")} description={translate("security.trustedDevicesHint")} flush>

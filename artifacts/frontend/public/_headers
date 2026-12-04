@@ -1,0 +1,21 @@
+# Security headers for the website (Cloudflare Pages reads this file).
+#
+# Content-Security-Policy: scripts only from this site (no inline scripts, no
+# eval), so injected HTML can't run code. connect-src lists every server the
+# app talks to: the CareCliQ APIs, Supabase (sign-in, storage, live updates),
+# OpenStreetMap address search and Intercom (worker help, when a provider
+# turns it on). Images and frames allow https because documents and photos
+# come from signed storage links. Checked page by page before shipping; add a
+# host here before adding code that calls a new one.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://widget.intercom.io https://js.intercomcdn.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://fonts.cdnfonts.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.cdnfonts.com https://js.intercomcdn.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://api.carecliq.com.au https://carecliq-api-dev.fly.dev https://*.supabase.co wss://*.supabase.co https://nominatim.openstreetmap.org https://*.intercom.io wss://*.intercom.io https://api-iam.intercom.io; frame-src 'self' blob: data: https://www.google.com https://*.supabase.co https://*.intercom.io; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(self), microphone=(self), geolocation=(self), payment=(), usb=(), serial=(), bluetooth=(), interest-cohort=()
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+
+# The service worker must never be cached, or a fix can't reach phones.
+/sw.js
+  Cache-Control: no-cache

@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import hmac
 import logging
 import re
 import secrets
+import threading
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -14,6 +17,7 @@ import pyotp
 
 from ..core.config import settings
 from .email_service import send_suspicious_login_email_safe
+from .pii_service import decrypt_field, encryption_key_usable, encrypt_field, is_encrypted
 from .supabase_client import get_supabase_admin
 
 logger = logging.getLogger(__name__)
@@ -21,6 +25,63 @@ logger = logging.getLogger(__name__)
 TRUSTED_DEVICE_DAYS = 30
 RECOVERY_CODE_COUNT = 8
 LOGIN_HISTORY_LIMIT = 20
+
+# Second-step guessing limit, shared by both two-factor systems: after
+# MFA_MAX_FAILURES wrong codes within MFA_LOCK_SECONDS, that account's code step
+# is locked for MFA_LOCK_SECONDS. A 6-digit code has a million values, so
+# without this a stolen password plus a 5-minute challenge was enough to try
+# them. Kept in memory: production runs one API machine, and each challenge
+# also expires after 5 minutes.
+MFA_MAX_FAILURES = 5
+MFA_LOCK_SECONDS = 600
+_mfa_failures: dict[str, list[float]] = {}
+# Last accepted authenticator time step per user, so a code can't be used twice.
+_mfa_last_step: dict[str, int] = {}
+_mfa_lock = threading.Lock()
+
+
+class MfaLocked(Exception):
+    """Too many wrong codes; wait before trying again."""
+
+    def __init__(self, retry_after: int):
+        super().__init__("Too many wrong codes.")
+        self.retry_after = retry_after
+
+
+def mfa_attempt_allowed(user_id: str) -> None:
+    """Raise MfaLocked while this account has too many recent wrong codes."""
+    now = time.monotonic()
+    with _mfa_lock:
+        recent = [t for t in _mfa_failures.get(str(user_id), []) if t > now - MFA_LOCK_SECONDS]
+        _mfa_failures[str(user_id)] = recent
+        if len(recent) >= MFA_MAX_FAILURES:
+            raise MfaLocked(int(recent[0] + MFA_LOCK_SECONDS - now) + 1)
+
+
+def record_mfa_result(user_id: str, ok: bool) -> None:
+    with _mfa_lock:
+        if ok:
+            _mfa_failures.pop(str(user_id), None)
+        else:
+            _mfa_failures.setdefault(str(user_id), []).append(time.monotonic())
+
+
+def _seal_secret(secret: str | None) -> str | None:
+    """Authenticator secrets are encrypted at rest with the PII key when it's
+    usable (same helper as Xero tokens); reading accepts old plain values."""
+    if not secret:
+        return secret
+    return encrypt_field(secret) if encryption_key_usable() else secret
+
+
+def _open_secret(stored: str | None) -> str | None:
+    if not stored:
+        return stored
+    try:
+        return decrypt_field(stored)
+    except Exception as exc:
+        logger.error("An authenticator secret can't be decrypted (%s); the code step will fail for this account.", type(exc).__name__)
+        return None
 
 
 def parse_user_agent(user_agent: str | None) -> tuple[str, str]:
@@ -141,20 +202,40 @@ def trust_device(
 
 def start_totp_enrollment(user_id: str, email: str) -> dict:
     secret = pyotp.random_base32()
-    _admin().table("users").update({"mfa_pending_secret": secret}).eq("id", user_id).execute()
+    _admin().table("users").update({"mfa_pending_secret": _seal_secret(secret)}).eq("id", user_id).execute()
     issuer = "CareCliQ"
     otpauth_url = pyotp.totp.TOTP(secret).provisioning_uri(name=email, issuer_name=issuer)
     return {"secret": secret, "otpauth_url": otpauth_url, "issuer": issuer}
 
 
-def verify_totp_code(secret: str, code: str) -> bool:
+def _matching_step(secret: str, code: str) -> int | None:
+    """The 30-second time step this code belongs to (now, or one either side
+    for clock drift), or None."""
     if not secret or not code:
-        return False
+        return None
     normalized = re.sub(r"\D", "", code)
     if len(normalized) != 6:
-        return False
+        return None
     totp = pyotp.TOTP(secret)
-    return totp.verify(normalized, valid_window=1)
+    now = time.time()
+    for offset in (0, -1, 1):
+        at = now + offset * totp.interval
+        if hmac.compare_digest(totp.at(at), normalized):
+            return totp.timecode(datetime.fromtimestamp(at, tz=timezone.utc))
+    return None
+
+
+def verify_totp_code(secret: str, code: str) -> bool:
+    return _matching_step(secret, code) is not None
+
+
+def _accept_step(user_id: str, step: int) -> bool:
+    """True the first time a step is used for this user; a replay is refused."""
+    with _mfa_lock:
+        if step <= _mfa_last_step.get(str(user_id), -1):
+            return False
+        _mfa_last_step[str(user_id)] = step
+        return True
 
 
 def _generate_recovery_codes(user_id: str) -> list[str]:
@@ -196,14 +277,15 @@ def complete_totp_enrollment(user_id: str, code: str) -> list[str]:
         .maybe_single()
         .execute()
     )
-    secret = profile.data.get("mfa_pending_secret") if profile and profile.data else None
-    if not secret or not verify_totp_code(secret, code):
+    secret = _open_secret(profile.data.get("mfa_pending_secret") if profile and profile.data else None)
+    step = _matching_step(secret or "", code)
+    if step is None or not _accept_step(user_id, step):
         raise ValueError("Invalid verification code.")
     _admin().table("users").update(
         {
             "mfa_enabled": True,
             "mfa_method": "totp",
-            "mfa_totp_secret": secret,
+            "mfa_totp_secret": _seal_secret(secret),
             "mfa_pending_secret": None,
         }
     ).eq("id", user_id).execute()
@@ -224,8 +306,18 @@ def verify_mfa_login(user_id: str, code: str) -> bool:
             .maybe_single()
             .execute()
         )
-        secret = row.data.get("mfa_totp_secret") if row and row.data else None
-        if secret and verify_totp_code(secret, code):
+        stored = row.data.get("mfa_totp_secret") if row and row.data else None
+        secret = _open_secret(stored)
+        step = _matching_step(secret or "", code)
+        if step is not None:
+            if not _accept_step(user_id, step):
+                return False  # already used
+            if stored and not is_encrypted(stored) and encryption_key_usable():
+                # Encrypt a secret saved before encryption, now that it's read.
+                try:
+                    _admin().table("users").update({"mfa_totp_secret": _seal_secret(secret)}).eq("id", user_id).execute()
+                except Exception as exc:
+                    logger.warning("Couldn't encrypt an old authenticator secret: %s", exc)
             return True
     if _consume_recovery_code(user_id, code):
         return True
