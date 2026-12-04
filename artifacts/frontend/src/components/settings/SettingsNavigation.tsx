@@ -14,9 +14,10 @@ export function resolveSettingsSection<T extends string>(search: string, allowed
 }
 
 const GROUPS = [
-  { title: "Personal", ids: ["account", "security", "privacy", "accessibility"] },
-  { title: "Organisation", ids: ["provider", "services", "branding", "billing", "integrations", "branches", "delegatedAccess"] },
-  { title: "Preferences", ids: ["defaults", "compliance", "notifications"] },
+  { title: "My account", ids: ["account", "security", "privacy", "accessibility"] },
+  { title: "Practice setup", ids: ["provider", "branches", "services", "branding", "delegatedAccess"] },
+  { title: "Plan & integrations", ids: ["billing", "integrations"] },
+  { title: "Work preferences", ids: ["defaults", "compliance", "notifications"] },
   { title: "Help & feedback", ids: ["bugReport", "improvementFeedback"] },
 ];
 export function SettingsNavigation<T extends string>({

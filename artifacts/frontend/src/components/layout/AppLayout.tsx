@@ -143,7 +143,7 @@ const SECTIONED_NAV: Record<NavRole, NavSection[]> = {
       items: [
         { href: "/patients",              label: "Participants",       icon: UserRound    },
         { href: "/team",                  label: "Workers",               icon: Users        },
-        { href: "/appointments",          label: "Appointments",       icon: CalendarClock },
+        { href: "/appointments",          label: "Client sessions",    icon: CalendarClock },
         { href: "/coordinator/rostering", label: "Schedule",           icon: CalendarDays },
         { href: "/compliance",            label: "Quality & Compliance", icon: ShieldCheck  },
         { href: "/incidents",             label: "Incident Management",  icon: AlertTriangle },
@@ -224,7 +224,7 @@ const GRANT_NAV_ITEMS: Record<string, NavItem> = {
 const ROLE_BOTTOM_NAV: Record<NavRole, NavItem[]> = {
   support_coordinator: [
     { href: "/dashboard",             label: "Home",       icon: LayoutDashboard },
-    { href: "/appointments",          label: "Appointments", icon: CalendarClock  },
+    { href: "/appointments",          label: "Sessions",     icon: CalendarClock  },
     { href: "/coordinator/rostering", label: "Schedule",   icon: CalendarDays    },
     { href: "/compliance",            label: "Quality",    icon: ShieldCheck     },
     { href: "/billing",               label: "Invoices",   icon: CreditCard      },

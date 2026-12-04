@@ -194,7 +194,7 @@ function BookPanel({
   return (
     <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-hidden sm:max-w-lg">
       <SheetHeader className="shrink-0">
-        <SheetTitle>{audience === "provider" ? "Book a client service" : "Book a service"}</SheetTitle>
+        <SheetTitle>{audience === "provider" ? "Book a client session" : "Book a service"}</SheetTitle>
         <SheetDescription>Choose the service, client and time. Use the calendar icon for meetings.</SheetDescription>
       </SheetHeader>
       <form
@@ -778,8 +778,8 @@ export function AppointmentsWorkspace({ basePath, personal = false, audience = "
   const step = (n: number) => setDay(addDays(day, view === "day" ? n : n * 7));
   const isCurrent = view === "day" ? day === today : week === weekStart(today);
   const heading = view === "day" ? fmtDay(`${day}T12:00:00Z`) : `${fmtDate(week).replace(/ \d{4}$/, "")} to ${fmtDate(addDays(week, 6))}`;
-  const pageTitle = audience === "provider" ? "Client services" : "Appointments";
-  const bookingLabel = audience === "provider" ? "Book client service" : "Book service";
+  const pageTitle = audience === "provider" ? "Client sessions" : "Appointments";
+  const bookingLabel = audience === "provider" ? "Book session" : "Book service";
 
   return (
     <>

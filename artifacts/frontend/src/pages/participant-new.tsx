@@ -66,7 +66,7 @@ function SectionCard({
         <Icon size={14} style={{ color: PLUM }} />
         <p className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: T3 }}>{title}</p>
       </div>
-      <div className="p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-4">{children}</div>
+      <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4">{children}</div>
     </div>
   );
 }
@@ -194,7 +194,7 @@ export default function ParticipantNew() {
             <div className="space-y-5 min-w-0">
               <SectionCard title={translate("patients.section.personalDetails")} icon={User}>
                 <FormField control={form.control} name="full_name" render={({ field }) => (
-                  <FormItem className="sm:col-span-2 lg:col-span-3">
+                  <FormItem className="sm:col-span-2">
                     <FieldLabel icon={User} required>{translate("patients.field.fullName")}</FieldLabel>
                     <FormControl><Input placeholder={translate("patients.placeholder.fullName")} data-testid="input-full-name" {...field} /></FormControl>
                     <FormMessage />
@@ -246,7 +246,7 @@ export default function ParticipantNew() {
                 )} />
 
                 <FormField control={form.control} name="street_address" render={({ field }) => (
-                  <FormItem className="sm:col-span-2 lg:col-span-3">
+                  <FormItem className="sm:col-span-2">
                     <FieldLabel icon={MapPin}>{translate("patients.field.streetAddress")}</FieldLabel>
                     <FormControl>
                       <AddressAutocomplete
@@ -292,7 +292,7 @@ export default function ParticipantNew() {
                 )} />
 
                 <FormField control={form.control} name="primary_disability" render={({ field }) => (
-                  <FormItem className="sm:col-span-2 lg:col-span-3">
+                  <FormItem className="sm:col-span-2">
                     <FieldLabel icon={HeartPulse}>{translate("patients.field.primaryDisability")}</FieldLabel>
                     <FormControl>
                       <SmartInput
@@ -306,7 +306,7 @@ export default function ParticipantNew() {
                   </FormItem>
                 )} />
                 <FormField control={form.control} name="allergies" render={({ field }) => (
-                  <FormItem className="sm:col-span-2 lg:col-span-3">
+                  <FormItem className="sm:col-span-2">
                     <FieldLabel>{translate("patients.field.allergies")}</FieldLabel>
                     <FormControl>
                       <SmartInput
@@ -320,7 +320,7 @@ export default function ParticipantNew() {
                   </FormItem>
                 )} />
                 <FormField control={form.control} name="communication_preferences" render={({ field }) => (
-                  <FormItem className="sm:col-span-2 lg:col-span-3">
+                  <FormItem className="sm:col-span-2">
                     <FieldLabel icon={MessagesSquare}>{translate("patients.field.communicationPreferences")}</FieldLabel>
                     <FormControl>
                       <SmartInput
