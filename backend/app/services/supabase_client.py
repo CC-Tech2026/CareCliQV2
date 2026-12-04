@@ -48,10 +48,14 @@ def new_auth_client() -> Client:
 
 
 def get_supabase_admin() -> Client:
+    """The service-role client. Participants' contact details are encrypted
+    and decrypted on the way through (services/field_encryption.py)."""
     global _admin_client
     _ensure_supabase_region()
     if _admin_client is None:
-        _admin_client = create_client(settings.supabase_url, settings.supabase_service_role_key)
+        from .field_encryption import wrap
+
+        _admin_client = wrap(create_client(settings.supabase_url, settings.supabase_service_role_key))
     return _admin_client
 
 
