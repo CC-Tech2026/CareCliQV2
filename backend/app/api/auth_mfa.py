@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import logging
 
+from typing import Optional
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
@@ -35,7 +37,17 @@ class SupabaseSessionBody(BaseModel):
     (or /auth/supabase-refresh) in `supabase_session`."""
 
     supabase_access_token: str = Field(min_length=10)
-    supabase_refresh_token: str = Field(min_length=10)
+    # The website with cookie sign-in sends none: it's in an httpOnly cookie.
+    supabase_refresh_token: Optional[str] = Field(default=None, min_length=10)
+
+
+def _refresh_token(body: SupabaseSessionBody, request: Request) -> str:
+    from ..core import session_cookie
+
+    token = body.supabase_refresh_token or request.cookies.get(session_cookie.SB_REFRESH_COOKIE)
+    if not token:
+        raise HTTPException(status_code=401, detail="Your secure session has expired. Sign out and sign in again.")
+    return token
 
 
 class EnrollStartRequest(SupabaseSessionBody):
@@ -76,12 +88,13 @@ def _supabase_error(exc: Exception) -> HTTPException:
 @router.post("/mfa/enroll/start")
 async def start_native_totp_enrollment(
     body: EnrollStartRequest,
+    request: Request,
     current_user: dict = Depends(get_current_user),
 ):
     try:
         return native_mfa.enroll_totp(
             body.supabase_access_token,
-            body.supabase_refresh_token,
+            _refresh_token(body, request),
             friendly_name=body.friendly_name,
         )
     except Exception as exc:
@@ -91,38 +104,40 @@ async def start_native_totp_enrollment(
 @router.post("/mfa/enroll/verify")
 async def verify_native_totp_enrollment(
     body: EnrollVerifyRequest,
+    request: Request,
     current_user: dict = Depends(get_current_user),
 ):
     try:
         result = native_mfa.verify_enrollment(
             body.supabase_access_token,
-            body.supabase_refresh_token,
+            _refresh_token(body, request),
             factor_id=body.factor_id,
             code=body.code,
         )
     except Exception as exc:
         raise _supabase_error(exc)
-    return {
-        "enabled": True,
-        "method": "totp",
-        # The just-verified factor elevates the session to aal2; hand the
-        # new tokens back so the frontend keeps its stored Supabase session
-        # in sync (mirrors the shape of the login response's field).
-        "supabase_session": {
-            "access_token": result["access_token"],
-            "refresh_token": result["refresh_token"],
-            "expires_at": None,
-        },
-    }
+    # The just-verified factor elevates the session to aal2; hand the new
+    # tokens back so the frontend keeps its Supabase session in sync (same
+    # shape as the login response's field). For the website with cookie
+    # sign-in, the refresh token goes into its httpOnly cookie instead.
+    from ..core import session_cookie
+
+    return session_cookie.supabase_refresh_response(
+        request,
+        {"access_token": result["access_token"], "refresh_token": result["refresh_token"], "expires_at": None},
+        max_age=None,
+        extra={"enabled": True, "method": "totp"},
+    )
 
 
 @router.post("/mfa/status")
 async def native_mfa_status(
     body: StatusRequest,
+    request: Request,
     current_user: dict = Depends(get_current_user),
 ):
     try:
-        return native_mfa.list_factors_and_aal(body.supabase_access_token, body.supabase_refresh_token)
+        return native_mfa.list_factors_and_aal(body.supabase_access_token, _refresh_token(body, request))
     except Exception as exc:
         raise _supabase_error(exc)
 
@@ -130,6 +145,7 @@ async def native_mfa_status(
 @router.post("/mfa/unenroll")
 async def unenroll_native_totp(
     body: UnenrollRequest,
+    request: Request,
     current_user: dict = Depends(get_current_user),
 ):
     email = current_user.get("email")
@@ -149,7 +165,7 @@ async def unenroll_native_totp(
     try:
         native_mfa.unenroll_totp(
             body.supabase_access_token,
-            body.supabase_refresh_token,
+            _refresh_token(body, request),
             factor_id=body.factor_id,
         )
     except Exception as exc:

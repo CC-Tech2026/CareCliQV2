@@ -4009,6 +4009,7 @@ export const vi: Dict = {
   "settings.nav.defaults": "Mặc định phiên",
   "settings.nav.delegatedAccess": "Quyền truy cập được ủy quyền",
   "settings.nav.integrations": "Tích hợp",
+  "settings.nav.services": "Dịch vụ",
   "settings.nav.improvementFeedback": "Cải tiến & Phản hồi",
   "settings.nav.notifications": "Thông báo",
   "settings.nav.privacy": "Quyền riêng tư & Dữ liệu",

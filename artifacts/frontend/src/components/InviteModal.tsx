@@ -38,6 +38,7 @@ import { apiFetch } from "@/lib/api-fetch";
 import { useReAuth } from "@/hooks/useReAuth";
 import { useOrgQuery } from "@/hooks/useOrgQuery";
 import { getPracticeAdminSettings } from "@/services/officeService";
+import { bearerHeader } from "@/lib/auth-session";
 
 const ROLE_OPTIONS = [
   {
@@ -178,11 +179,7 @@ export function InviteModal({
           headers: {
             "Content-Type": "application/json",
 
-            ...(token
-              ? {
-                  Authorization: `Bearer ${token}`,
-                }
-              : {}),
+            ...bearerHeader(token),
           },
 
           body: JSON.stringify({

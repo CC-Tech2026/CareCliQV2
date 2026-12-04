@@ -23,6 +23,16 @@ from backend.app.services import member_roles as mr
 ORG = "00000000-0000-4000-8000-00000000000a"
 
 
+def _request():
+    """A plain web request (no cookies, cookie sign-in off)."""
+    from unittest.mock import MagicMock
+
+    req = MagicMock()
+    req.headers = {}
+    req.cookies = {}
+    return req
+
+
 def _run(coro):
     return asyncio.run(coro)
 
@@ -120,7 +130,7 @@ def _switch(role, row, can=True, current=None):
          patch.object(mr, "can_work_as", return_value=can), \
          patch("backend.app.services.audit_service.log_action", new=AsyncMock(return_value=True)), \
          patch.object(auth, "get_me", new=AsyncMock(side_effect=lambda cu: {"user": {"role": cu["role"]}})):
-        return _run(auth.switch_role(body, current or _current()))
+        return _run(auth.switch_role(body, _request(), current or _current()))
 
 
 def test_switch_issues_a_token_for_the_new_role_on_the_same_sign_in():

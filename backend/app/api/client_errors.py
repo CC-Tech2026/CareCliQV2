@@ -47,11 +47,14 @@ class ClientErrorReport(BaseModel):
     user_agent: Optional[str] = Field(default=None, max_length=500)
 
 
-def _reporter(credentials: Optional[HTTPAuthorizationCredentials]) -> dict:
-    if not credentials:
+def _reporter(request: Request, credentials: Optional[HTTPAuthorizationCredentials]) -> dict:
+    from ..core.session_cookie import request_token
+
+    token, _source = request_token(request, credentials.credentials if credentials else None)
+    if not token:
         return {}
     try:
-        user = decode_access_token(credentials.credentials) or {}
+        user = decode_access_token(token) or {}
     except Exception:
         return {}
     return {
@@ -68,7 +71,7 @@ async def report_client_error(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(_bearer_scheme),
 ) -> None:
     _check_rate_limit(request.client.host if request.client else "unknown")
-    who = _reporter(credentials)
+    who = _reporter(request, credentials)
     logger.error(
         "Client %s: %s | url=%s user=%s role=%s org=%s ua=%s\nstack: %s\ncomponent stack: %s",
         body.kind,

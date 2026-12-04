@@ -5,7 +5,9 @@ import { apiFetch } from "@/lib/api-fetch";
 import { queryClient, setQueryOrgId } from "@/lib/query-client";
 import {
   beginVoluntaryLogout,
+  bearerToken,
   captureCurrentRestoreContext,
+  COOKIE_SESSION,
   clearAuthSessionStorage,
   endVoluntaryLogout,
   getRememberDevicePreference,
@@ -129,7 +131,7 @@ function readStoredOrgId(): string | null {
   }
 }
 
-setAuthTokenGetter(() => _currentToken ?? readStoredSession().token);
+setAuthTokenGetter(() => bearerToken(_currentToken ?? readStoredSession().token));
 setOrgIdGetter(() => _currentOrgId ?? readStoredOrgId());
 // Every API response says which zone this person is on now (see datetime.ts).
 installTimezoneSync();
@@ -227,13 +229,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const finalizeLogin = useCallback((
     data: {
-      access_token: string;
+      access_token?: string;
+      /** "cookie": the API kept the sign-in in an httpOnly cookie (no token here). */
+      session?: string;
       user: Record<string, unknown>;
       supabase_session?: StoredSupabaseSession;
     },
     rememberDevice: boolean,
   ): AuthUser => {
     endVoluntaryLogout();
+    const sessionToken = data.access_token || (data.session === "cookie" ? COOKIE_SESSION : null);
+    if (!sessionToken) throw new Error("Sign-in didn't complete. Try again.");
     const authUser = mapAuthUser(data);
     // super_admin is CareCliQ's own vendor-side role — deliberately not
     // scoped to any organization (see access.py's SUPER_ADMIN_ROLES), so
@@ -241,7 +247,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!authUser.organizationId && authUser.role !== "super_admin") {
       throw new Error("Organisation not found. Contact your administrator.");
     }
-    persistSession(data.access_token, authUser, rememberDevice);
+    persistSession(sessionToken, authUser, rememberDevice);
     if (data.supabase_session) {
       void storeAndApplySupabaseSession(data.supabase_session, rememberDevice);
     }
@@ -264,6 +270,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         mfa_native?: boolean;
         mfa_factor_id?: string;
         access_token?: string;
+        session?: string;
         user?: Record<string, unknown>;
         supabase_session?: StoredSupabaseSession;
       }>("/api/auth/login", {
@@ -288,13 +295,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
-      if (!data.access_token || !data.user) {
+      if (!(data.access_token || data.session === "cookie") || !data.user) {
         throw new Error("Incorrect email or password");
       }
 
       const authUser = finalizeLogin(
         {
           access_token: data.access_token,
+          session: data.session,
           user: data.user,
           supabase_session: data.supabase_session,
         },
@@ -316,7 +324,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const rememberDevice = getRememberDevicePreference();
       const deviceId = getDeviceId();
       const data = await customFetch<{
-        access_token: string;
+        access_token?: string;
+        session?: string;
         user: Record<string, unknown>;
         supabase_session?: StoredSupabaseSession;
       }>(
@@ -349,7 +358,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const rememberDevice = getRememberDevicePreference();
       const deviceId = getDeviceId();
       const data = await customFetch<{
-        access_token: string;
+        access_token?: string;
+        session?: string;
         user: Record<string, unknown>;
         supabase_session?: StoredSupabaseSession;
       }>(
@@ -375,7 +385,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(() => {
     beginVoluntaryLogout();
     void releaseDeviceNotificationsOnSignOut();
-    customFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    // Read before clearSession() empties it: the server needs this sign-in's
+    // token (or its cookie, sent automatically) to end the session for good.
+    const signedInWith = bearerToken(_currentToken ?? readStoredSession().token);
+    customFetch("/api/auth/logout", {
+      method: "POST",
+      headers: signedInWith ? { Authorization: `Bearer ${signedInWith}` } : undefined,
+    }).catch(() => {});
     clearSession();
   }, [clearSession]);
 
@@ -416,8 +432,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     setToken(newToken);
     try {
+      const bearer = bearerToken(newToken);
       const res = await apiFetch("/api/auth/me", {
-        headers: { Authorization: `Bearer ${newToken}` },
+        headers: bearer ? { Authorization: `Bearer ${bearer}` } : undefined,
       });
       if (res.ok) {
         const data = await res.json();
@@ -435,18 +452,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const switchRole = useCallback(async (role: UserRole): Promise<AuthUser> => {
     const res = await apiFetch("/api/auth/switch-role", {
       method: "POST",
-      headers: { ...authRequestHeaders(), Authorization: `Bearer ${_currentToken ?? ""}` },
+      headers: {
+        ...authRequestHeaders(),
+        ...(bearerToken(_currentToken) ? { Authorization: `Bearer ${bearerToken(_currentToken)}` } : {}),
+      },
       body: JSON.stringify({ role }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.access_token || !data.user) {
+    const switchedToken = data.access_token || (data.session === "cookie" ? COOKIE_SESSION : null);
+    if (!res.ok || !switchedToken || !data.user) {
       throw new Error(typeof data.detail === "string" ? data.detail : "Couldn't switch role. Try again.");
     }
     const fresh = mapAuthUser({ user: data.user });
     // Another role sees other things: nothing cached for the old one stays.
     queryClient.clear();
     clearCachedSettings();
-    persistSession(data.access_token, fresh, getRememberDevicePreference());
+    persistSession(switchedToken, fresh, getRememberDevicePreference());
     return fresh;
   }, [persistSession]);
 

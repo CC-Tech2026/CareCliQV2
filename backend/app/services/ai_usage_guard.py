@@ -214,10 +214,11 @@ def _route_caller(request: Request) -> str:
     call; the endpoint still checks the session properly). Without this,
     everyone in one office behind a shared address would share one limit."""
     from ..core.security import decode_access_token
+    from ..core.session_cookie import request_token
 
-    header = request.headers.get("authorization") or ""
-    if header[:7].lower() == "bearer ":
-        payload = decode_access_token(header[7:].strip())
+    token, _source = request_token(request)
+    if token:
+        payload = decode_access_token(token)
         if payload and payload.get("sub"):
             return f"user:{payload['sub']}"
     actor = _actor.get()

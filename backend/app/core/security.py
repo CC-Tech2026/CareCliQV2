@@ -167,14 +167,23 @@ async def get_current_user(
     preventing thread exhaustion on high-concurrency routes.
     Raises HTTP 401 when the token is missing or invalid.
     Returns the decoded payload dict (includes sub, email, role).
+
+    The token comes from the Authorization header, or for the website with
+    cookie sign-in on, the httpOnly session cookie (core/session_cookie.py);
+    a cookie-signed request that changes something needs the web header.
     """
-    if not credentials:
+    from . import session_cookie
+
+    token, source = session_cookie.request_token(request, credentials.credentials if credentials else None)
+    if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    payload = decode_access_token(credentials.credentials)
+    if source == "cookie" and not session_cookie.cookie_request_allowed(request):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Request not allowed.")
+    payload = decode_access_token(token)
     if not payload or not is_sign_in_token(payload):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -218,9 +227,14 @@ async def get_optional_user(
     Use on routes that should work unauthenticated but scope data by org when
     a valid token is present.
     """
-    if not credentials:
+    from . import session_cookie
+
+    token, source = session_cookie.request_token(request, credentials.credentials if credentials else None)
+    if not token:
         return None
-    payload = decode_access_token(credentials.credentials)
+    if source == "cookie" and not session_cookie.cookie_request_allowed(request):
+        return None
+    payload = decode_access_token(token)
     if not payload or not is_sign_in_token(payload):
         return None
     if payload.get("role") == "participant" and not participant_may_call(request.url.path):

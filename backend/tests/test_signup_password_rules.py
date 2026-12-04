@@ -13,6 +13,15 @@ from backend.app.api import invitations
 from backend.app.services.password_policy import auth_password_error
 
 
+def _request():
+    from unittest.mock import MagicMock
+
+    req = MagicMock()
+    req.headers = {}
+    req.cookies = {}
+    return req
+
+
 def _invite_db():
     db = MagicMock()
     row = {
@@ -30,7 +39,7 @@ def test_accepting_an_invite_refuses_a_weak_password_before_creating_anything(pa
     db = _invite_db()
     with patch.object(invitations, "get_supabase_admin", return_value=db):
         with pytest.raises(HTTPException) as err:
-            asyncio.run(invitations.accept_invite("tok", invitations.InviteAcceptRequest(full_name="Sam Lee", password=password)))
+            asyncio.run(invitations.accept_invite("tok", invitations.InviteAcceptRequest(full_name="Sam Lee", password=password), _request()))
     assert err.value.status_code == 422
     db.auth.admin.create_user.assert_not_called()
 
@@ -39,7 +48,7 @@ def test_accepting_an_invite_needs_a_name():
     db = _invite_db()
     with patch.object(invitations, "get_supabase_admin", return_value=db):
         with pytest.raises(HTTPException) as err:
-            asyncio.run(invitations.accept_invite("tok", invitations.InviteAcceptRequest(full_name="  ", password="GoodPassword12")))
+            asyncio.run(invitations.accept_invite("tok", invitations.InviteAcceptRequest(full_name="  ", password="GoodPassword12"), _request()))
     assert err.value.status_code == 422
     db.auth.admin.create_user.assert_not_called()
 
@@ -49,7 +58,7 @@ def test_a_password_the_auth_service_refuses_gets_a_clear_reason():
     db.auth.admin.create_user.side_effect = Exception("Password should contain at least one character of each: abc, ABC, 123")
     with patch.object(invitations, "get_supabase_admin", return_value=db):
         with pytest.raises(HTTPException) as err:
-            asyncio.run(invitations.accept_invite("tok", invitations.InviteAcceptRequest(full_name="Sam Lee", password="GoodPassword12")))
+            asyncio.run(invitations.accept_invite("tok", invitations.InviteAcceptRequest(full_name="Sam Lee", password="GoodPassword12"), _request()))
     assert err.value.status_code == 422
     assert "strong enough" in err.value.detail
 

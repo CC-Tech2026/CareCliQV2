@@ -16,7 +16,9 @@ from ..core.config import settings
 from ..services.supabase_client import get_supabase_admin, new_auth_client, signed_storage_url
 
 PROFILE_PHOTOS_BUCKET = "profile-photos"
-from ..core.security import create_access_token, decode_access_token, get_current_user
+from fastapi.responses import JSONResponse
+from ..core import session_cookie
+from ..core.security import create_access_token, decode_access_token, get_current_user, is_sign_in_token
 from ..core.timezone import request_timezone, timezone_for_state
 from ..services.branch_service import member_branch_id
 from ..services.employee_id_service import generate_employee_id
@@ -782,7 +784,11 @@ async def _finalize_login_response(
     supabase_payload = _serialize_supabase_session(supabase_session)
     if supabase_payload:
         response["supabase_session"] = supabase_payload
-    return response
+    # The website with cookie sign-in on gets its tokens as httpOnly cookies.
+    return session_cookie.finish_login(
+        request, response,
+        max_age=int(token_expiry.total_seconds()) if remember_device else None,
+    )
 
 
 @router.post("/login")
@@ -1254,33 +1260,59 @@ async def resend_verification(body: ResendVerificationRequest):
 
 
 class SupabaseRefreshBody(BaseModel):
-    refresh_token: str = Field(min_length=10)
+    # The website with cookie sign-in sends none: it's in an httpOnly cookie.
+    refresh_token: Optional[str] = Field(default=None, min_length=10)
 
 
 @router.post("/supabase-refresh")
 async def refresh_supabase_session(
-    body: SupabaseRefreshBody,
+    request: Request,
+    body: Optional[SupabaseRefreshBody] = None,
     current_user: dict = Depends(get_current_user),
 ):
     """Refresh Supabase Auth session for client-side Realtime subscriptions."""
+    refresh_token = (body.refresh_token if body else None) or request.cookies.get(session_cookie.SB_REFRESH_COOKIE)
+    if not refresh_token:
+        raise HTTPException(status_code=401, detail="Supabase session expired. Sign in again.")
     try:
         result = await asyncio.to_thread(
             new_auth_client().auth.refresh_session,
-            body.refresh_token,
+            refresh_token,
         )
     except Exception as exc:
         logger.debug("Supabase refresh failed for %s: %s", current_user.get("sub"), exc)
         raise HTTPException(status_code=401, detail="Supabase session expired. Sign in again.")
 
+    # Only the caller's own Supabase session: a refresh token belonging to
+    # someone else is refused, not handed back as theirs.
+    refreshed_user = getattr(result, "user", None) or getattr(getattr(result, "session", None), "user", None)
+    refreshed_id = str(getattr(refreshed_user, "id", "") or "")
+    if refreshed_id and refreshed_id != str(current_user.get("sub")):
+        logger.warning("Supabase refresh for another user refused (caller %s)", current_user.get("sub"))
+        raise HTTPException(status_code=401, detail="Supabase session expired. Sign in again.")
+
     session_payload = _serialize_supabase_session(result.session)
     if not session_payload:
         raise HTTPException(status_code=401, detail="Supabase session unavailable.")
-    return {"supabase_session": session_payload}
+    exp = current_user.get("exp")
+    remaining = max(60, int(exp) - int(datetime.now(timezone.utc).timestamp())) if exp else None
+    return session_cookie.supabase_refresh_response(request, session_payload, max_age=remaining)
 
 
 @router.post("/logout")
-async def logout():
-    return {"message": "Logged out successfully"}
+async def logout(request: Request):
+    """Sign out: end this sign-in on the server, so its token stops working
+    everywhere (not just forgotten by this browser), and clear the cookies."""
+    token, _source = session_cookie.request_token(request)
+    payload = decode_access_token(token) if token else None
+    if payload and is_sign_in_token(payload) and payload.get("jti") and payload.get("sub"):
+        try:
+            await asyncio.to_thread(dss.revoke_session, str(payload["sub"]), str(payload["jti"]))
+        except Exception as exc:
+            logger.warning("Sign-out couldn't end the session on the server: %s", exc)
+    response = JSONResponse({"message": "Logged out successfully"})
+    session_cookie.clear_cookies(response)
+    return response
 
 
 def _practice_admin_fields(role: Optional[str], org_id: Optional[str]) -> dict:
@@ -1319,7 +1351,7 @@ class SwitchRoleRequest(BaseModel):
 
 
 @router.post("/switch-role")
-async def switch_role(body: SwitchRoleRequest, current_user: dict = Depends(get_current_user)):
+async def switch_role(body: SwitchRoleRequest, request: Request, current_user: dict = Depends(get_current_user)):
     """Work as another role this person holds. Issues a token for that role
     on the same sign-in (same session id and expiry), so signing out or
     ending the session still covers it."""
@@ -1361,7 +1393,11 @@ async def switch_role(body: SwitchRoleRequest, current_user: dict = Depends(get_
         logger.debug("switch_role audit failed: %s", exc)
 
     me = await get_me({**claims, "role": body.role})
-    return {"access_token": token, "token_type": "bearer", "user": me["user"]}
+    return session_cookie.finish_login(
+        request,
+        {"access_token": token, "token_type": "bearer", "user": me["user"]},
+        max_age=int(remaining.total_seconds()) if remaining and request.cookies.get(session_cookie.SESSION_COOKIE) else None,
+    )
 
 
 @router.get("/me")

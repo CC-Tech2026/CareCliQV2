@@ -1,12 +1,11 @@
 ﻿import { useState, useCallback, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { apiFetch } from "@/lib/api-fetch";
-import { CCQ_TOKEN_KEY } from "@/lib/storage-keys";
 import { useAuth, type AccountType } from "@/contexts/AuthContext";
 import { useAccessibility } from "@/contexts/AccessibilityContext";
 import { useToast } from "@/hooks/use-toast";
 import { CareCliQLogo } from "@/components/CareCliQLogoSVG";
-import { persistAuthSession, getRememberDevicePreference } from "@/lib/auth-session";
+import { bearerHeader, persistAuthSession, getRememberDevicePreference, readStoredSession, sessionTokenFrom } from "@/lib/auth-session";
 import {
   ArrowRight,
   Loader2,
@@ -444,7 +443,7 @@ export default function Signup() {
     try {
       const res = await apiFetch("/api/settings/organisation", {
         method: "PUT",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+        headers: { "Content-Type": "application/json", ...bearerHeader(accessToken) },
         body: JSON.stringify(details),
       });
       if (!res.ok) throw new Error("Organisation details not saved");
@@ -544,7 +543,8 @@ export default function Signup() {
       }
       const data = await res.json();
 
-      if (data.access_token) {
+      const sessionToken = sessionTokenFrom(data);
+      if (sessionToken) {
         const rememberDevice = getRememberDevicePreference();
         const userData = {
           id: data.user.id,
@@ -556,8 +556,8 @@ export default function Signup() {
           organizationId: data.user.organization_id,
           onboarding_complete: true,
         };
-        persistAuthSession(data.access_token, JSON.stringify(userData), rememberDevice);
-        await updateToken(data.access_token);
+        persistAuthSession(sessionToken, JSON.stringify(userData), rememberDevice);
+        await updateToken(sessionToken);
 
         if (profilePhotoFile) {
           try {
@@ -569,7 +569,7 @@ export default function Signup() {
         }
 
         if (isFoundingDirector) {
-          await saveFoundingOrgDetails(data.access_token);
+          await saveFoundingOrgDetails(sessionToken);
         }
 
         try {
@@ -577,7 +577,7 @@ export default function Signup() {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              Authorization: `Bearer ${data.access_token}`,
+              ...bearerHeader(sessionToken),
             },
             body: JSON.stringify({
               account_type: form.account_type || "independent_worker",
@@ -630,7 +630,8 @@ export default function Signup() {
       }
       const data = await res.json();
 
-      if (data.access_token) {
+      const sessionToken = sessionTokenFrom(data);
+      if (sessionToken) {
         const rememberDevice = getRememberDevicePreference();
         const userData = {
           id: data.user.id,
@@ -642,15 +643,15 @@ export default function Signup() {
           organizationId: data.user.organization_id,
           onboarding_complete: true,
         };
-        persistAuthSession(data.access_token, JSON.stringify(userData), rememberDevice);
-        await updateToken(data.access_token);
+        persistAuthSession(sessionToken, JSON.stringify(userData), rememberDevice);
+        await updateToken(sessionToken);
 
         try {
           await apiFetch("/api/auth/complete-onboarding", {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              Authorization: `Bearer ${data.access_token}`,
+              ...bearerHeader(sessionToken),
             },
             body: JSON.stringify(buildPayload(form)),
           });
@@ -717,7 +718,9 @@ export default function Signup() {
       try {
         const result = await login(form.email, form.password);
         if (result.status === "authenticated") {
-          authToken = localStorage.getItem(CCQ_TOKEN_KEY);
+          // Wherever this sign-in was kept (this device or this tab), or the
+          // cookie marker when the API holds it in an httpOnly cookie.
+          authToken = readStoredSession().token;
         }
       } catch (err) {
         setEmailVerify(true);
@@ -733,7 +736,7 @@ export default function Signup() {
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
-                Authorization: `Bearer ${authToken}`,
+                ...bearerHeader(authToken),
               },
               body: JSON.stringify(buildPayload(form)),
             },
@@ -741,8 +744,8 @@ export default function Signup() {
 
           if (onboardingRes.ok) {
             const onboardingData = await onboardingRes.json().catch(() => ({}));
-            if (onboardingData.access_token) {
-              await updateToken(onboardingData.access_token);
+            if (sessionTokenFrom(onboardingData)) {
+              await updateToken(sessionTokenFrom(onboardingData)!);
             } else {
               updateUser({ onboarding_complete: true });
             }

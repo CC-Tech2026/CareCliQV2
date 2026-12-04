@@ -515,6 +515,13 @@ def revoke_trusted_device(user_id: str, device_row_id: str) -> None:
     ).execute()
 
 
+def revoke_session(user_id: str, session_jti: str) -> None:
+    """End one sign-in (signing out): its token stops working everywhere."""
+    _admin().table("user_sessions").update({"revoked_at": _now().isoformat()}).eq(
+        "user_id", user_id
+    ).eq("session_jti", session_jti).is_("revoked_at", "null").execute()
+
+
 def revoke_other_sessions(user_id: str, current_jti: str | None) -> int:
     query = _admin().table("user_sessions").update({"revoked_at": _now().isoformat()}).eq(
         "user_id", user_id

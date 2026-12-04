@@ -4009,6 +4009,7 @@ export const ar: Dict = {
   "settings.nav.defaults": "افتراضيات الجلسة",
   "settings.nav.delegatedAccess": "الوصول المفوَّض",
   "settings.nav.integrations": "التكاملات",
+  "settings.nav.services": "الخدمات",
   "settings.nav.improvementFeedback": "التحسينات والملاحظات",
   "settings.nav.notifications": "إشعارات",
   "settings.nav.privacy": "الخصوصية والبيانات",

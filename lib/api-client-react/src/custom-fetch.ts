@@ -21,6 +21,17 @@ const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
 let _baseUrl: string | null = null;
 let _authTokenGetter: AuthTokenGetter | null = null;
 let _orgIdGetter: OrgIdGetter | null = null;
+let _webClient = false;
+
+/**
+ * The CareCliQ website calls this once. Every request then says it comes from
+ * the website (`X-CCQ-Client: web`) and sends cookies, so the API can keep the
+ * sign-in in an httpOnly cookie the page can't read. The mobile app doesn't
+ * call it and keeps its bearer token.
+ */
+export function setWebClient(on: boolean): void {
+  _webClient = on;
+}
 
 /**
  * Set a base URL that is prepended to every relative request URL
@@ -389,7 +400,15 @@ export async function customFetch<T = unknown>(
 
   const requestInfo = { method, url: resolveUrl(input) };
 
-  const response = await fetch(input, { ...init, method, headers });
+  if (_webClient && !headers.has("x-ccq-client")) {
+    headers.set("x-ccq-client", "web");
+  }
+  const response = await fetch(input, {
+    ...init,
+    method,
+    headers,
+    ...(_webClient && !init.credentials ? { credentials: "include" as RequestCredentials } : {}),
+  });
 
   if (!response.ok) {
     if (response.status === 401 && typeof window !== "undefined") {

@@ -195,11 +195,16 @@ app = FastAPI(
 )
 
 def _cors_origins() -> list[str]:
-    raw = os.getenv("CORS_ORIGINS", "").strip()
-    if raw:
-        return [origin.strip() for origin in raw.split(",") if origin.strip()]
-    frontend = os.getenv("FRONTEND_URL", "*").strip()
-    return [frontend] if frontend else ["*"]
+    """Websites allowed to call the API from a browser. Never "*": requests
+    carry credentials (cookies, tokens), so a wildcard would let any website
+    act as a signed-in visitor. Unset means none (same-origin and server
+    callers still work)."""
+    raw = os.getenv("CORS_ORIGINS", "").strip() or os.getenv("FRONTEND_URL", "").strip()
+    origins = [origin.strip() for origin in raw.split(",") if origin.strip()]
+    if "*" in origins:
+        logging.getLogger(__name__).error('CORS_ORIGINS contains "*"; ignored. List the website addresses instead.')
+        origins = [o for o in origins if o != "*"]
+    return origins
 
 def _cors_origin_regex() -> str | None:
     """Matches Cloudflare Pages preview subdomains, e.g. abc123.carecliq-dev.pages.dev"""

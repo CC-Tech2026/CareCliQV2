@@ -88,6 +88,33 @@ export function setRememberDevicePreference(value: boolean): void {
   }
 }
 
+/**
+ * Stored in place of the token when the API keeps the sign-in in an httpOnly
+ * cookie (core/session_cookie.py): the page can tell it's signed in, but
+ * there's no token here for a script to steal.
+ */
+export const COOKIE_SESSION = "cookie";
+
+/** The stored token to send as a bearer header, or null (cookie sign-in, or none). */
+export function bearerToken(token?: string | null): string | null {
+  const value = token === undefined ? readStoredSession().token : token;
+  return value && value !== COOKIE_SESSION ? value : null;
+}
+
+/** The sign-in from an API response: its token, or the cookie marker when
+ *  the API kept the token in an httpOnly cookie. Null when it isn't a sign-in. */
+export function sessionTokenFrom(data: { access_token?: string | null; session?: string | null } | null | undefined): string | null {
+  if (!data) return null;
+  if (data.access_token) return data.access_token;
+  return data.session === "cookie" ? COOKIE_SESSION : null;
+}
+
+/** An Authorization header for this sign-in, or none for a cookie sign-in. */
+export function bearerHeader(token: string | null | undefined): Record<string, string> {
+  const value = bearerToken(token ?? null);
+  return value ? { Authorization: `Bearer ${value}` } : {};
+}
+
 export function readStoredSession(): { token: string | null; userJson: string | null } {
   try {
     const localToken = localStorage.getItem(TOKEN_KEY);

@@ -23,6 +23,7 @@ import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
+import uuid
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 
@@ -1153,7 +1154,7 @@ async def remove_member(member_id: str, request: Request, current_user: dict = D
 
 
 @router.post("/accept/{token}", status_code=201)
-async def accept_invite(token: str, body: InviteAcceptRequest):
+async def accept_invite(token: str, body: InviteAcceptRequest, request: Request):
     """Public endpoint — create a new user account from an invitation.
 
     On success returns an access_token so the invitee is immediately logged in.
@@ -1363,20 +1364,39 @@ async def accept_invite(token: str, body: InviteAcceptRequest):
     # ------------------------------------------------------------------
     # 6. Issue access token — invitee is immediately signed in
     # ------------------------------------------------------------------
+    # A recorded session (jti), like every other sign-in, so signing out,
+    # "sign out other devices" and suspending the organisation can end it.
+    session_jti = str(uuid.uuid4())
     access_token = create_access_token({
         "sub": user_id,
         "email": email,
         "role": role,
         "account_type": account_type,
         "organization_id": org_id,
+        "jti": session_jti,
     })
+    try:
+        from ..services import device_security_service as dss
+
+        user_agent = request.headers.get("user-agent")
+        dss.create_session(
+            user_id, session_jti,
+            device_id=(request.headers.get("x-device-id") or "").strip() or None,
+            user_agent=user_agent,
+            ip_address=request.client.host if request.client else None,
+            city="Unknown", country="Unknown",
+        )
+    except Exception as e:
+        logger.warning("accept_invite session record error: %s", e)
 
     logger.info(
         "Invite accepted: user=%s role=%s org=%s",
         user_id[:8], role, org_id[:8],
     )
 
-    return {
+    from ..core import session_cookie
+
+    return session_cookie.finish_login(request, {
         "access_token": access_token,
         "token_type": "bearer",
         "user": {
@@ -1389,4 +1409,4 @@ async def accept_invite(token: str, body: InviteAcceptRequest):
             "organization_id": org_id,
             "onboarding_complete": True,
         },
-    }
+    }, max_age=None)

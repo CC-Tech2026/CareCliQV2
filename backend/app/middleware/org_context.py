@@ -114,8 +114,9 @@ class OrgContextMiddleware(BaseHTTPMiddleware):
             request.state.organisation_id = None
             return await call_next(request)
 
-        auth_header = request.headers.get("authorization", "")
-        token = auth_header.removeprefix("Bearer ").strip() if auth_header.startswith("Bearer ") else None
+        from ..core.session_cookie import request_token
+
+        token, _source = request_token(request)
 
         if not token:
             # No token — the route-level dependency (get_current_user) will

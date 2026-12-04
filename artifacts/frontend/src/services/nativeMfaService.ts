@@ -14,7 +14,7 @@
 import { getDeviceId } from "@/lib/device-id";
 import { jsonFetch } from "@/services/http";
 import { readStoredSupabaseSession } from "@/lib/auth-session";
-import { restoreSupabaseSession } from "@/lib/supabase";
+import { currentSupabaseAccessToken, restoreSupabaseSession } from "@/lib/supabase";
 
 export type NativeEnrollStart = {
   factor_id: string;
@@ -25,7 +25,8 @@ export type NativeEnrollStart = {
 
 export type NativeSupabaseSessionPatch = {
   access_token: string;
-  refresh_token: string;
+  /** Absent with cookie sign-in: it stays in the API's httpOnly cookie. */
+  refresh_token?: string;
   expires_at: number | null;
 };
 
@@ -46,18 +47,24 @@ function deviceHeaders(): HeadersInit {
   return { "X-Device-Id": getDeviceId() };
 }
 
-async function supabaseSessionFields(): Promise<{ supabase_access_token: string; supabase_refresh_token: string }> {
+async function supabaseSessionFields(): Promise<{ supabase_access_token: string; supabase_refresh_token?: string }> {
   await restoreSupabaseSession();
   const session = readStoredSupabaseSession();
-  if (!session) {
+  if (session) {
+    return {
+      supabase_access_token: session.access_token,
+      supabase_refresh_token: session.refresh_token,
+    };
+  }
+  // Cookie sign-in: the access token is in memory and the API reads the
+  // refresh token from its httpOnly cookie.
+  const access = currentSupabaseAccessToken();
+  if (!access) {
     throw new Error(
       "Your secure session has expired. Please sign out and sign back in before setting up two-factor authentication.",
     );
   }
-  return {
-    supabase_access_token: session.access_token,
-    supabase_refresh_token: session.refresh_token,
-  };
+  return { supabase_access_token: access };
 }
 
 export async function startNativeTotpEnrollment(friendlyName = "Authenticator app") {
