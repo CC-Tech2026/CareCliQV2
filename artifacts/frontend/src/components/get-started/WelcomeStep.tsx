@@ -32,7 +32,7 @@ export function WelcomeStep({ onContinue }: Props) {
 
   return (
     <GetStartedShell step={1} photo={{ src: "/auth-hero-login.jpg", position: "45% 40%" }}>
-      <div className="max-w-3xl lg:max-w-[460px]">
+      <div className="w-full min-w-0 max-w-[440px]">
         <Reveal delay={200}>
           <p className="text-[13px] sm:text-[14px] font-semibold tracking-wide uppercase" style={{ color: ON_PHOTO_MUTED }}>
             Time to finalise one shift note
@@ -64,11 +64,11 @@ export function WelcomeStep({ onContinue }: Props) {
           className="transition-all duration-700"
           style={{ opacity: done ? 1 : 0, transform: done ? "none" : "translateY(12px)" }}
         >
-          <p className="mt-8 max-w-xl text-[18px] sm:text-[21px] leading-relaxed" style={{ color: ON_PHOTO }}>
+          <p className="mt-8 w-full min-w-0 text-[18px] sm:text-[21px] leading-relaxed" style={{ color: ON_PHOTO }}>
             That's what changes when progress notes are written as the shift happens, not pieced
             together from memory on a Friday night.
           </p>
-          <p className="mt-4 max-w-xl text-[15px] leading-relaxed" style={{ color: ON_PHOTO_MUTED }}>
+          <p className="mt-4 w-full min-w-0 text-[15px] leading-relaxed" style={{ color: ON_PHOTO_MUTED }}>
             CareCliQ is documentation software for NDIS providers, built around what holds up
             when the Commission checks it. Less time on paperwork. More time with the people you
             support.

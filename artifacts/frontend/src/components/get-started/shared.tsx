@@ -1,6 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { CareCliQLogo } from "@/components/CareCliQLogoSVG";
 import { AuthThemeToggle } from "@/components/auth/AuthThemeToggle";
 
 export const SIGNATURE = "var(--cc-plum)";
@@ -93,10 +92,9 @@ export function GetStartedShell({
     <div className="relative min-h-screen flex flex-col overflow-hidden" style={{ background: onPhoto ? "#1A1A2E" : PAPER }}>
       {photo && (
         // Phones and tablets: the photo fills the screen under a scrim.
-        // Laptops and up: it starts 520px into the content column (whose left
-        // edge matches <main>'s padding and centring), so the text sits on
-        // navy and never covers a face.
-        <div className="absolute inset-y-0 right-0 left-0 lg:left-[calc(64px+max(0px,(100vw-1280px)/2)+520px)] overflow-hidden">
+        // Laptops and up: a clean half-and-half split keeps the text column
+        // on navy and gives the photo its own predictable crop area.
+        <div className="absolute inset-y-0 right-0 left-0 lg:left-1/2 overflow-hidden">
           <img
             src={photo.src}
             alt=""
@@ -116,32 +114,49 @@ export function GetStartedShell({
         />
       </div>
 
-      <header className="relative flex items-center justify-between gap-4 px-5 sm:px-10 py-3">
-        <div className="flex items-center gap-4 min-w-0">
-          <CareCliQLogo size={40} />
+      <header className="relative grid grid-cols-[auto_1fr_auto] items-center gap-3 px-4 py-3 sm:px-6 lg:px-10">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center" role="img" aria-label="CareCliQ">
+          <video
+            autoPlay
+            loop
+            muted
+            playsInline
+            preload="metadata"
+            poster="/carecliQ_logo_new.png"
+            aria-hidden="true"
+            className="hidden h-12 w-12 object-contain motion-safe:block motion-reduce:hidden"
+          >
+            <source src="/carecliq-loop.mp4" type="video/mp4" />
+          </video>
+          <img src="/carecliQ_logo_new.png" alt="" className="hidden h-12 w-12 object-contain motion-reduce:block" />
+        </div>
+        <div className="hidden min-w-0 items-center justify-center md:flex">
+          <span className="truncate text-[12.5px] font-medium" style={{ color: muted }}>
+            <span className="font-bold">Step {step} of {STEP_LABELS.length}</span>
+            <span className="mx-2 opacity-60" aria-hidden="true">·</span>
+            {STEP_LABELS[step - 1]}
+          </span>
+        </div>
+        <div className="flex shrink-0 items-center justify-end gap-2.5 sm:gap-4">
           {back && (
             <button
               type="button"
               onClick={back}
-              className="inline-flex items-center gap-1.5 text-[13px] font-semibold underline-offset-4 hover:underline"
+              className="inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold underline-offset-4 hover:underline"
               style={{ color: text }}
+              aria-label="Go to previous step"
             >
-              <ArrowLeft size={15} /> Back
+              <ArrowLeft size={15} /> <span className="hidden sm:inline">Back</span>
             </button>
           )}
-          <span className="hidden md:inline text-[12.5px] font-medium" style={{ color: muted }}>
-            Step {step} of {STEP_LABELS.length} · {STEP_LABELS[step - 1]}
-          </span>
-        </div>
-        <div className="flex items-center gap-5">
           {nav && step < STEP_LABELS.length && (
             <button
               type="button"
               onClick={nav.skipToPricing}
-              className="inline-flex items-center gap-1.5 text-[13px] font-semibold underline-offset-4 hover:underline"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[12px] sm:text-[13px] font-semibold underline-offset-4 hover:underline"
               style={{ color: text }}
             >
-              Skip to plans <ArrowRight size={14} />
+              <span className="sm:hidden">Plans</span><span className="hidden sm:inline">Skip to plans</span><ArrowRight size={14} />
             </button>
           )}
           <AuthThemeToggle />
@@ -150,9 +165,9 @@ export function GetStartedShell({
 
       {/* Sized so each step fits a laptop window without scrolling; phones
           still scroll. */}
-      <main className="relative flex-1 flex flex-col px-5 sm:px-10 lg:px-16">
-        <div className="flex-1 flex items-center w-full max-w-6xl mx-auto py-6 lg:py-4">
-          <div className="w-full">{children}</div>
+      <main className="relative flex min-w-0 flex-1 flex-col px-5 sm:px-10 lg:px-16">
+        <div className="mx-auto flex w-full min-w-0 max-w-6xl flex-1 items-center py-6 lg:py-4">
+          <div className="w-full min-w-0">{children}</div>
         </div>
       </main>
     </div>

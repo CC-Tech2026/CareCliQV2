@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAccessibility } from "@/contexts/AccessibilityContext";
 import { useToast } from "@/hooks/use-toast";
@@ -7,6 +7,8 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { Loader2, ArrowRight, ShieldCheck, ArrowLeft, Check } from "lucide-react";
 import { PasswordNativeInput } from "@/components/PasswordInput";
 import { AuthThemeToggle } from "@/components/auth/AuthThemeToggle";
+import { AuthAudienceSwitch } from "@/components/auth/AuthAudienceSwitch";
+import { clearViewingParticipant } from "@/components/participant-portal/ParticipantPortalContext";
 import { OtpInput } from "@/components/auth/OtpInput";
 import { CareCliQLogo } from "@/components/CareCliQLogoSVG";
 import { validateLoginIdentifier } from "@/lib/auth-login-validation";
@@ -103,6 +105,11 @@ export default function Login() {
   const { toast } = useToast();
   const { translate: t } = useAccessibility();
   const isMobile = useIsMobile();
+  const search = useSearch();
+  const [audience, setAudience] = useState<"care-team" | "participants">(() =>
+    new URLSearchParams(search).get("audience") === "participants" ? "participants" : "care-team",
+  );
+  const isParticipant = audience === "participants";
 
   const [identifier, setIdentifier]           = useState("");
   const [password, setPassword]               = useState("");
@@ -121,7 +128,9 @@ export default function Login() {
   const [mfaFactorId, setMfaFactorId]         = useState<string | null>(null);
 
   const mfaStep        = useMemo(() => Boolean(mfaChallengeToken), [mfaChallengeToken]);
-  const identifierOk   = !validateLoginIdentifier(identifier) && identifier.trim().length > 0;
+  const identifierOk   = identifier.trim().length > 0 && (isParticipant
+    ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier.trim())
+    : !validateLoginIdentifier(identifier));
   const mfaComplete    = mfaCode.length === 6;
 
   useEffect(() => {
@@ -130,7 +139,9 @@ export default function Login() {
 
   async function handleSignIn(e: React.FormEvent) {
     e.preventDefault();
-    const valErr = validateLoginIdentifier(identifier);
+    const valErr = isParticipant
+      ? (!identifier.trim() ? "Enter your email address" : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier.trim()) ? null : "Enter a valid email address")
+      : validateLoginIdentifier(identifier);
     const pwdErr = !password.trim() ? t("auth.login.error.passwordRequired") : null;
     setIdentifierError(valErr);
     setPasswordError(pwdErr);
@@ -139,9 +150,9 @@ export default function Login() {
     setBusy(true);
     setPasswordError(null);
     try {
-      setRememberDevicePreference(rememberDevice);
+      if (!isParticipant) setRememberDevicePreference(rememberDevice);
       const result = await withNetworkRetry(() =>
-        login(identifier.trim(), password, rememberDevice, "staff"),
+        login(identifier.trim(), password, isParticipant ? false : rememberDevice, isParticipant ? "participant" : "staff"),
       );
       if (result.status === "mfa_required") {
         setMfaChallengeToken(result.challengeToken);
@@ -151,6 +162,7 @@ export default function Login() {
         setMfaFactorId(result.factorId || null);
         return;
       }
+      if (isParticipant) clearViewingParticipant(result.user.id);
       toast({ title: t("auth.login.toast.welcome"), description: t("auth.login.toast.ready") });
       navigate(resolvePostLoginPath(result.user.id, defaultHomePathForRole(result.user.role)));
     } catch (err) {
@@ -175,9 +187,10 @@ export default function Login() {
     if (!mfaCode.trim()) { setMfaCodeError(t("auth.login.error.mfaRequired")); return; }
     setBusy(true);
     try {
-      const authUser = mfaNative && mfaFactorId
+      const authUser = !isParticipant && mfaNative && mfaFactorId
         ? await completeMfaLoginNative(mfaChallengeToken, mfaFactorId, mfaCode.trim(), trustDevice)
-        : await completeMfaLogin(mfaChallengeToken, mfaCode.trim(), trustDevice);
+        : await completeMfaLogin(mfaChallengeToken, mfaCode.trim(), isParticipant ? false : trustDevice);
+      if (isParticipant) clearViewingParticipant(authUser.id);
       toast({ title: t("auth.login.toast.welcome"), description: t("auth.login.toast.ready") });
       navigate(resolvePostLoginPath(authUser.id, defaultHomePathForRole(authUser.role)));
     } catch (err) {
@@ -200,9 +213,6 @@ export default function Login() {
         .auth-glow { animation: authGlowPulse 9s ease-in-out infinite; }
         @keyframes authHeroZoom { from { transform: scale(1) } to { transform: scale(1.045) } }
         .auth-hero-photo { animation: authHeroZoom 22s ease-in-out infinite alternate; }
-        .auth-scroll-hide { scrollbar-width: none; -ms-overflow-style: none; }
-        .auth-scroll-hide::-webkit-scrollbar { display: none; }
-
         /* Screen sizes:
            - phones (and any short screen, e.g. a phone held sideways): no
              photo; a small logo row, then the form straight away.
@@ -210,10 +220,10 @@ export default function Login() {
              banner with the headline, the form panel tucked under it.
            - desktop (1024px+): form on the left, photo panel on the right. */
         .auth-banner { display: none; }
-        .auth-compact-logo { display: flex; }
-        @media (min-width: 768px) and (min-height: 640px) {
+        .auth-inline-logo { display: flex; }
+        @media (min-width: 768px) and (min-height: 980px) and (max-width: 1023px) {
           .auth-banner { display: block; }
-          .auth-compact-logo { display: none; }
+          .auth-inline-logo { display: none; }
           .auth-panel-overlap {
             margin-top: -20px;
             border-top-left-radius: 28px;
@@ -224,8 +234,15 @@ export default function Login() {
         }
         @media (min-width: 1024px) {
           .auth-banner { display: none; }
-          .auth-compact-logo { display: none; }
+          .auth-inline-logo { display: none; }
           .auth-panel-overlap { margin-top: 0; }
+        }
+        @media (min-width: 768px) and (max-height: 979px) {
+          .auth-panel-overlap { margin-top: 0; }
+        }
+        @media (min-width: 1024px) and (max-height: 820px) {
+          .auth-form-body { padding-top: 12px; padding-bottom: 12px; }
+          .auth-footer { padding-top: 6px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
         }
       ` }} />
 
@@ -239,17 +256,17 @@ export default function Login() {
         />
         <div className="absolute inset-0" style={{ background: "rgba(26, 26, 46, 0.55)" }} />
         <div className="relative z-10 px-10 pt-10 pb-12">
-          <CareCliQLogo size={80} />
+          <CareCliQLogo size={96} />
           <h2 className="mt-4 text-[28px] font-black leading-[1.12] tracking-tight" style={{ color: "#FFFFFF" }}>
-            <span className="auth-headline-line" style={{ animationDelay: "0ms" }}>{t("auth.login.marketing.headline1")}</span>
-            <span className="auth-headline-line" style={{ animationDelay: "90ms", color: "#C4B5FD" }}>{t("auth.login.marketing.headline2")}</span>
+            <span className="auth-headline-line" style={{ animationDelay: "0ms" }}>{isParticipant ? "Your support," : t("auth.login.marketing.headline1")}</span>
+            <span className="auth-headline-line" style={{ animationDelay: "90ms", color: "#C4B5FD" }}>{isParticipant ? "all in one place." : t("auth.login.marketing.headline2")}</span>
           </h2>
         </div>
       </div>
 
       {/* -- Form panel (left, desktop) ------------------------------------ */}
       <div
-        className="auth-panel-overlap flex flex-col justify-between flex-1 lg:flex-none lg:w-[600px] lg:min-h-0 lg:shrink-0 lg:rounded-[28px] lg:border lg:[border-color:var(--auth-card-border)] lg:shadow-[var(--cc-shadow-lg)] relative z-10 overflow-hidden bg-[var(--auth-form-bg)]"
+        className="auth-panel-overlap flex min-h-[100dvh] flex-col flex-1 lg:min-h-0 lg:flex-none lg:w-[clamp(420px,48vw,600px)] lg:shrink-0 lg:rounded-[28px] lg:border lg:[border-color:var(--auth-card-border)] lg:shadow-[var(--cc-shadow-lg)] relative z-10 bg-[var(--auth-form-bg)]"
         style={{ animation: "panelIn 0.38s ease-out" }}
       >
         <div className="absolute top-4 right-4 z-30 sm:top-5 sm:right-5">
@@ -257,32 +274,34 @@ export default function Login() {
         </div>
 
         {/* Logo — phones and short screens (no banner above) */}
-        <div className="auth-compact-logo items-center px-4 sm:px-8 pt-4">
-          <CareCliQLogo size={72} />
-        </div>
 
         {/* Logo — desktop only */}
-        <div className="hidden lg:flex items-center px-12 pt-10 [@media(max-height:720px)]:pt-6">
-          <CareCliQLogo size={120} />
-        </div>
 
         {/* Form body */}
-        <div className="auth-scroll-hide flex flex-1 items-start md:items-center justify-center overflow-y-auto px-4 sm:px-8 md:px-10 lg:px-12 pt-4 pb-6 md:py-8 lg:py-10 [@media(max-height:720px)]:lg:py-6">
+        <div className="auth-form-body flex flex-1 items-center justify-center px-4 py-8 sm:px-8 md:px-10 lg:px-12 lg:py-6">
           <div className="w-full max-w-[480px]">
 
-            <div className="mb-7">
-              <h1
-                className="text-[22px] sm:text-[26px] font-black tracking-tight"
-                style={{ color: "var(--cc-text)" }}
-              >
-                {mfaStep ? t("auth.login.mfaTitle") : t("auth.login.title")}
+            <div className="mb-6">
+              {!mfaStep && <div className="auth-inline-logo mb-3 flex h-[56px] w-[56px] items-center justify-center"><CareCliQLogo size={56} /></div>}
+              <h1 className="text-[23px] sm:text-[26px] font-extrabold tracking-[-0.035em]" style={{ color: "var(--cc-text)" }}>
+                {mfaStep ? t("auth.login.mfaTitle") : isParticipant ? "Participant and family sign in" : t("auth.login.title")}
               </h1>
-              <p className="mt-1.5 text-[14px] font-medium" style={{ color: "var(--cc-muted)" }}>
+              <p className="mt-1.5 text-[14px] leading-relaxed" style={{ color: "var(--cc-muted)" }}>
                 {mfaStep
                   ? t("auth.login.mfaSubtitle")
-                  : t("auth.login.subtitle")}
+                  : isParticipant ? "Sign in to view your schedule and important documents." : t("auth.login.subtitle")}
               </p>
             </div>
+
+            {!mfaStep && <div className="mb-6">
+              <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.16em]" style={{ color: "var(--cc-muted)" }}>Choose your portal</p>
+              <AuthAudienceSwitch active={audience} onChange={(next) => {
+                setAudience(next);
+                setIdentifierError(null);
+                setPasswordError(null);
+                navigate(next === "participants" ? "/login?audience=participants" : "/login", { replace: true });
+              }} />
+            </div>}
 
             {/* -- MFA step -- */}
             {mfaStep ? (
@@ -331,7 +350,7 @@ export default function Login() {
                   )}
                 </div>
 
-                <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                {!isParticipant && <label className="flex items-center gap-2.5 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={trustDevice}
@@ -343,7 +362,7 @@ export default function Login() {
                   <span className="text-[13px] font-medium" style={{ color: "var(--cc-muted)" }}>
                     {t("auth.login.trustDevice")}
                   </span>
-                </label>
+                </label>}
 
                 <button
                   type="submit"
@@ -359,25 +378,25 @@ export default function Login() {
               </form>
             ) : (
               /* -- Sign-in step -- */
-              <form onSubmit={handleSignIn} className="space-y-5" noValidate key="signin">
+              <form onSubmit={handleSignIn} className="space-y-4" noValidate key="signin">
                 <Field
                   inputId="login-identifier"
-                  label={t("auth.login.identifier")}
+                  label={isParticipant ? "Email address" : t("auth.login.identifier")}
                   error={identifierError}
                   valid={identifierOk && !identifierError}
                 >
                   <input
                     id="login-identifier"
-                    type="text"
-                    title={t("auth.login.identifierTitle")}
+                    type={isParticipant ? "email" : "text"}
+                    title={isParticipant ? "Enter the email address linked to your invitation" : t("auth.login.identifierTitle")}
                     inputMode="email"
                     value={identifier}
                     onChange={(e) => { setIdentifier(e.target.value); if (identifierError) setIdentifierError(null); }}
-                    placeholder={t("auth.login.identifierPlaceholder")}
+                    placeholder={isParticipant ? "you@example.com" : t("auth.login.identifierPlaceholder")}
                     disabled={busy}
-                    autoComplete="username"
+                    autoComplete={isParticipant ? "email" : "username"}
                     required
-                    className="login-input w-full h-12 px-4 rounded-xl text-[14px] font-medium outline-none transition-all border"
+                    className="login-input w-full h-[50px] px-4 rounded-[13px] text-[14px] font-medium outline-none transition-all border"
                     style={{
                       background: INPUT_BG,
                       borderColor: identifierError ? CORAL : identifierOk ? "#22C55E" : BORDER,
@@ -394,7 +413,7 @@ export default function Login() {
                   right={
                     <button
                       type="button"
-                      onClick={() => navigate("/forgot-password")}
+                      onClick={() => navigate(isParticipant ? "/portal/forgot-password" : "/forgot-password")}
                       className="text-[12px] font-bold transition-opacity hover:opacity-75"
                       style={{ color: PLUM }}
                     >
@@ -411,7 +430,7 @@ export default function Login() {
                     autoComplete="current-password"
                     required
                     aria-invalid={!!passwordError}
-                    className="login-input w-full h-12 px-4 rounded-xl text-[14px] font-medium outline-none transition-all border"
+                    className="login-input w-full h-[50px] px-4 rounded-[13px] text-[14px] font-medium outline-none transition-all border"
                     style={{
                       background: INPUT_BG,
                       borderColor: passwordError ? CORAL : BORDER,
@@ -420,7 +439,7 @@ export default function Login() {
                   />
                 </Field>
 
-                <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                {!isParticipant && <label className="flex items-center gap-2.5 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={rememberDevice}
@@ -432,12 +451,12 @@ export default function Login() {
                   <span className="text-[13px] font-medium" style={{ color: "var(--cc-muted)" }}>
                     {t("auth.login.rememberDevice")}
                   </span>
-                </label>
+                </label>}
 
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full h-12 rounded-xl text-white text-[15px] font-black flex items-center justify-center gap-2 transition-all hover:opacity-90 active:scale-[0.97] disabled:opacity-40 disabled:pointer-events-none"
+                  className="w-full h-[52px] rounded-[13px] text-white text-[14px] font-bold flex items-center justify-center gap-2 transition-all hover:brightness-105 active:scale-[0.99] disabled:opacity-40 disabled:pointer-events-none"
                   style={{ background: "var(--cc-cta)" }}
                 >
                   {busy
@@ -448,49 +467,29 @@ export default function Login() {
               </form>
             )}
 
-            {!mfaStep && (
-              <p className="text-center text-[13px] font-medium mt-6" style={{ color: "var(--cc-muted)" }}>
-                {t("auth.login.noAccount")}{" "}
-                <button
-                  onClick={() => navigate("/signup")}
-                  className="font-black transition-opacity hover:opacity-75"
-                  style={{ color: CORAL }}
-                >
-                  {t("auth.login.createAccount")}
-                </button>
+            {!mfaStep && !isParticipant && (
+              <div className="mt-4 border-t pt-3" style={{ borderColor: BORDER }}>
+                <div className="grid grid-cols-1 gap-1 min-[420px]:grid-cols-2 min-[420px]:gap-3">
+                  <button type="button" onClick={() => navigate("/signup")} className="flex min-h-9 items-center justify-center gap-1 rounded-lg px-2 text-[12px] font-semibold transition-colors hover:bg-[var(--cc-soft)]" style={{ color: PLUM }} aria-label="Activate an NDIS worker account">
+                    Activate worker account <ArrowRight size={12} />
+                  </button>
+                  <button type="button" onClick={() => navigate("/get-started")} className="flex min-h-9 items-center justify-center gap-1 rounded-lg px-2 text-[12px] font-semibold transition-colors hover:bg-[var(--cc-soft)]" style={{ color: PLUM }} aria-label="Start an organisation free trial">
+                    Start an organisation trial <ArrowRight size={12} />
+                  </button>
+                </div>
+              </div>
+            )}
+            {!mfaStep && isParticipant && (
+              <p className="mt-5 border-t pt-4 text-center text-[12px] leading-relaxed" style={{ borderColor: BORDER, color: "var(--cc-muted)" }}>
+                New to the portal? Ask your care provider to send you an invitation.
               </p>
             )}
 
-            {!mfaStep && (
-              <p className="text-center text-[13px] font-medium mt-3" style={{ color: "var(--cc-muted)" }}>
-                {t("auth.login.providerPrompt")}{" "}
-                <button
-                  onClick={() => navigate("/get-started")}
-                  className="font-black transition-opacity hover:opacity-75"
-                  style={{ color: CORAL }}
-                >
-                  {t("auth.login.providerLink")}
-                </button>
-              </p>
-            )}
-
-            {!mfaStep && (
-              <p className="text-center text-[13px] font-medium mt-3" style={{ color: "var(--cc-muted)" }}>
-                {t("auth.login.participantPrompt")}{" "}
-                <button
-                  onClick={() => navigate("/portal/login")}
-                  className="font-black transition-opacity hover:opacity-75"
-                  style={{ color: CORAL }}
-                >
-                  {t("auth.login.participantLink")}
-                </button>
-              </p>
-            )}
           </div>
         </div>
 
         {/* Footer */}
-        <div className="px-4 sm:px-8 md:px-10 lg:px-12 pb-6 lg:pb-8 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <div className="auth-footer shrink-0 px-4 sm:px-8 md:px-10 lg:px-12 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
           <p className="text-[11px] font-medium" style={{ color: "var(--auth-footer)" }}>
             {t("auth.login.footer")}
           </p>
@@ -498,7 +497,7 @@ export default function Login() {
       </div>
 
       {/* -- Product panel (photo, right, desktop only) --------------------- */}
-      <div className="hidden lg:flex flex-1 lg:min-h-0 flex-col p-12 xl:p-16 overflow-hidden relative lg:rounded-[28px]">
+      <div className="hidden min-w-0 lg:flex flex-1 lg:min-h-0 flex-col p-8 xl:p-12 2xl:p-16 overflow-hidden relative lg:rounded-[28px]">
         {/* Hero photo fills the panel. Text sits on a flat (non-gradient) dark
             scrim, so colours here are hardcoded light values instead of the
             theme-conditional --auth-* vars — the backdrop is always a dark
@@ -511,18 +510,21 @@ export default function Login() {
         />
         <div className="absolute inset-0" style={{ background: "rgba(26, 26, 46, 0.55)" }} />
 
-        <div className="relative z-10 flex max-w-[460px] flex-col justify-between h-full">
-          <p className="text-[11px] font-black uppercase tracking-[0.25em]" style={{ color: "rgba(255, 255, 255, 0.75)" }}>
-            {t("auth.login.marketing.brandLine")}
-          </p>
+        <div className="relative z-10 flex h-full w-full min-w-0 max-w-[460px] flex-col justify-between">
+          <div className="flex items-center">
+            <CareCliQLogo size={96} />
+            <span className="ml-3 border-l border-white/30 pl-3 text-[10px] font-bold uppercase tracking-[0.18em]" style={{ color: "rgba(255, 255, 255, 0.78)" }}>
+              {isParticipant ? "Participant portal" : "NDIS care software"}
+            </span>
+          </div>
 
           <div>
-            <h2 className="text-[38px] xl:text-[44px] [@media(max-height:720px)]:text-[32px] font-black leading-[1.1] tracking-tight" style={{ color: "#FFFFFF" }}>
-              <span className="auth-headline-line" style={{ animationDelay: "0ms" }}>{t("auth.login.marketing.headline1")}</span>
-              <span className="auth-headline-line" style={{ animationDelay: "90ms", color: "#C4B5FD" }}>{t("auth.login.marketing.headline2")}</span>
+            <h2 className="break-words text-[clamp(30px,3vw,44px)] [@media(max-height:720px)]:text-[32px] font-black leading-[1.1] tracking-tight" style={{ color: "#FFFFFF" }}>
+              <span className="auth-headline-line" style={{ animationDelay: "0ms" }}>{isParticipant ? "Your support," : t("auth.login.marketing.headline1")}</span>
+              <span className="auth-headline-line" style={{ animationDelay: "90ms", color: "#C4B5FD" }}>{isParticipant ? "all in one place." : t("auth.login.marketing.headline2")}</span>
             </h2>
             <p className="mt-4 text-[14px] font-medium max-w-[400px] leading-relaxed" style={{ color: "rgba(255, 255, 255, 0.85)" }}>
-              {t("auth.login.marketing.description")}
+              {isParticipant ? "See upcoming visits, important documents and plan information in your participant portal." : t("auth.login.marketing.description")}
             </p>
           </div>
         </div>

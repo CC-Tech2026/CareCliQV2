@@ -1,6 +1,6 @@
 import { appZone } from "@/lib/datetime";
 import { useEffect, useState } from "react";
-import { AlertTriangle, CalendarCheck } from "lucide-react";
+import { AlertTriangle, CalendarCheck, ChevronDown } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { ParticipantPortalShell } from "@/components/participant-portal/ParticipantPortalShell";
 import { useViewingParticipant } from "@/components/participant-portal/ParticipantPortalContext";
@@ -114,30 +114,36 @@ export default function ParticipantOverviewPage() {
           <PlanAndPaperwork pinned={data.pinned} />
         </div>
 
-        <section>
-          <h2 className="mb-3 text-[17px] font-black" style={{ color: TEXT }}>Recent visits</h2>
-          {data.recent_shifts.length === 0 ? (
-            <p className="rounded-2xl border p-5 text-[14px]" style={{ background: SURFACE, borderColor: BORDER, color: MUTED }}>
-              Completed visits will appear here.
-            </p>
-          ) : (
-            <ul className="divide-y divide-[var(--cc-border)] rounded-2xl border" style={{ background: SURFACE, borderColor: BORDER }}>
-              {data.recent_shifts.map((s) => (
-                <li key={s.id} className="flex items-center gap-3 px-4 py-3.5 sm:px-5">
-                  <CalendarCheck size={18} style={{ color: GREEN }} className="shrink-0" />
-                  <span className="min-w-0 flex-1 text-[14px]" style={{ color: TEXT }}>
-                    <span className="block font-bold sm:inline">{formatShiftDay(s.scheduled_start)}</span>
-                    <span className="hidden sm:inline" style={{ color: MUTED }}> · </span>
-                    <span style={{ color: MUTED }}>{formatTime(s.scheduled_start)}–{formatTime(s.scheduled_end)}</span>
-                  </span>
-                  {s.worker_name && (
-                    <span className="max-w-[45%] shrink-0 truncate text-[13px] font-semibold" style={{ color: MUTED }}>{s.worker_name}</span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        <details className="group overflow-hidden rounded-2xl border" style={{ background: SURFACE, borderColor: BORDER }}>
+          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 outline-none focus-visible:ring-2 sm:px-5 [&::-webkit-details-marker]:hidden">
+            <span>
+              <span className="block text-[15px] font-black" style={{ color: TEXT }}>Recent visits</span>
+              <span className="mt-0.5 block text-[12px]" style={{ color: MUTED }}>Your completed support visits</span>
+            </span>
+            <ChevronDown size={18} className="shrink-0 transition-transform group-open:rotate-180" style={{ color: MUTED }} />
+          </summary>
+          <div className="border-t" style={{ borderColor: BORDER }}>
+            {data.recent_shifts.length === 0 ? (
+              <p className="p-5 text-[14px]" style={{ color: MUTED }}>Completed visits will appear here.</p>
+            ) : (
+              <ul className="divide-y divide-[var(--cc-border)]">
+                {data.recent_shifts.map((s) => (
+                  <li key={s.id} className="flex items-center gap-3 px-4 py-3.5 sm:px-5">
+                    <CalendarCheck size={18} style={{ color: GREEN }} className="shrink-0" />
+                    <span className="min-w-0 flex-1 text-[14px]" style={{ color: TEXT }}>
+                      <span className="block font-bold sm:inline">{formatShiftDay(s.scheduled_start)}</span>
+                      <span className="hidden sm:inline" style={{ color: MUTED }}> · </span>
+                      <span style={{ color: MUTED }}>{formatTime(s.scheduled_start)}–{formatTime(s.scheduled_end)}</span>
+                    </span>
+                    {s.worker_name && (
+                      <span className="max-w-[45%] shrink-0 truncate text-[13px] font-semibold" style={{ color: MUTED }}>{s.worker_name}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </details>
       </div>
     </ParticipantPortalShell>
   );

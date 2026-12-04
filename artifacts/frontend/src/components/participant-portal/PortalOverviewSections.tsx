@@ -129,6 +129,11 @@ export function PortalGreeting({
       <h1 className="text-[26px] font-black leading-tight sm:text-[30px]" style={{ color: TEXT, fontFamily: "var(--app-font-display)" }}>
         Good {partOfDay}, <span style={{ color: ACCENT }}>{firstName(viewerName) || "there"}</span>
       </h1>
+      {!isSelf && (
+        <p className="mt-2 inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide" style={{ background: PLUM_SOFT, color: PLUM }}>
+          Viewing {firstName(participantName)}'s portal
+        </p>
+      )}
       <p className="mt-1.5 text-[15px] sm:text-[16px]" style={{ color: MUTED }}>{summary}</p>
     </header>
   );

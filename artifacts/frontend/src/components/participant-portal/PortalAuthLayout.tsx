@@ -19,15 +19,15 @@ export function usePortalDocumentTitle(page?: string) {
 export function PortalAuthLayout({ title, children }: { title: string; children: React.ReactNode }) {
   usePortalDocumentTitle(title);
   return (
-    <div className="flex min-h-screen items-center justify-center px-4 py-10" style={{ background: "var(--cc-bg)" }}>
+    <div className="flex min-h-[100dvh] items-center justify-center px-4 py-8 sm:py-12" style={{ background: "var(--cc-bg)" }}>
       <div
-        className="w-full max-w-md rounded-3xl border p-6 sm:p-8"
+        className="w-full max-w-md rounded-3xl border p-6 shadow-[var(--cc-shadow-md)] sm:p-8"
         style={{ borderColor: "var(--cc-border)", background: "var(--cc-surface)" }}
       >
-        <div className="mb-2 flex justify-center">
-          <CareCliQLogo size={64} />
+        <div className="mb-3 flex justify-center">
+          <CareCliQLogo size={58} />
         </div>
-        <p className="mb-6 text-center text-[12px] font-bold uppercase tracking-[0.18em]" style={{ color: "var(--cc-muted)" }}>
+        <p className="mb-7 text-center text-[11px] font-bold uppercase tracking-[0.18em]" style={{ color: "var(--cc-muted)" }}>
           Participants Portal
         </p>
         {children}

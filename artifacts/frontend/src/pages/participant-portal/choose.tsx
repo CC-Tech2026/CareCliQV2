@@ -1,15 +1,17 @@
 import { useEffect } from "react";
 import { useLocation } from "wouter";
-import { Loader2, LogOut } from "lucide-react";
+import { ArrowRight, Loader2, LogOut } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { CareCliQLogo } from "@/components/CareCliQLogoSVG";
 import { useViewingParticipant } from "@/components/participant-portal/ParticipantPortalContext";
 import { usePortalDocumentTitle } from "@/components/participant-portal/PortalAuthLayout";
 import { ProfileAvatar, displayName } from "@/components/participant-portal/ProfileAvatar";
 
-const BG = "var(--cc-sidebar-bg)";
-const TEXT = "#F5F5F7";
-const MUTED = "rgba(245, 245, 247, 0.6)";
+const BG = "var(--cc-bg)";
+const SURFACE = "var(--cc-surface)";
+const BORDER = "var(--cc-border)";
+const TEXT = "var(--cc-text)";
+const MUTED = "var(--cc-muted)";
 const HOME = "/participant-portal";
 
 /** Only return to portal pages after choosing — never an arbitrary URL. */
@@ -45,68 +47,80 @@ export default function ParticipantChoosePage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col px-4 py-6 sm:px-10" style={{ background: BG }}>
-      <div className="flex items-center justify-between">
-        <CareCliQLogo size={56} />
+    <div className="min-h-[100dvh] px-4 py-5 sm:px-8 sm:py-7" style={{ background: BG }}>
+      <div className="mx-auto flex min-h-[calc(100dvh-3rem)] w-full max-w-5xl flex-col">
+      <header className="flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <CareCliQLogo size={48} />
+          <span className="border-l pl-3 text-[12px] font-bold uppercase tracking-[0.14em]" style={{ borderColor: BORDER, color: MUTED }}>Participants Portal</span>
+        </div>
         <button
           onClick={() => { logout(); navigate("/portal/login"); }}
-          className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] font-bold transition-colors hover:bg-white/10"
-          style={{ color: MUTED }}
+          className="flex min-h-10 items-center gap-2 rounded-xl border px-3 py-2 text-[13px] font-bold transition-colors hover:bg-cc-soft"
+          style={{ borderColor: BORDER, background: SURFACE, color: TEXT }}
         >
           <LogOut size={16} /> Log out
         </button>
-      </div>
+      </header>
 
-      <main className="flex flex-1 flex-col items-center justify-center py-10 text-center">
-        {participants === null && <Loader2 className="animate-spin" size={32} style={{ color: TEXT }} />}
+      <main className="flex flex-1 flex-col justify-center py-12">
+        {participants === null && <div className="flex justify-center"><Loader2 className="animate-spin" size={32} style={{ color: "var(--cc-plum)" }} /></div>}
 
         {participants !== null && (loadError || participants.length === 0) && (
-          <div className="max-w-md">
+          <div className="mx-auto max-w-md text-center">
             <h1 className="text-xl font-black" style={{ color: TEXT }}>
               {loadError ? "Something went wrong" : "No portal access"}
             </h1>
-            <p className="mt-2 text-[15px]" style={{ color: MUTED }}>
+            <p role={loadError ? "alert" : undefined} className="mt-2 text-[15px] leading-relaxed" style={{ color: MUTED }}>
               {loadError || "Your account doesn't currently have access to anyone's information. Please contact your care provider."}
             </p>
           </div>
         )}
 
         {participants && participants.length > 1 && (
-          <>
-            <h1 className="text-2xl font-black sm:text-5xl" style={{ color: TEXT }}>Who would you like to view?</h1>
-            <ul className="mt-10 flex max-w-4xl flex-wrap justify-center gap-4 sm:gap-10">
+          <section aria-labelledby="choose-profile-title">
+            <div className="mx-auto max-w-2xl text-center">
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em]" style={{ color: "var(--cc-plum)" }}>Choose a profile</p>
+              <h1 id="choose-profile-title" className="mt-2 text-2xl font-black tracking-tight sm:text-4xl" style={{ color: TEXT }}>Whose portal would you like to open?</h1>
+              <p className="mt-2 text-[14px] leading-relaxed sm:text-[15px]" style={{ color: MUTED }}>Choose a person to view their schedule, plan and documents. You can switch profiles later.</p>
+              <p className="mt-3 text-[12px]" style={{ color: MUTED }}>Signed in as <strong style={{ color: TEXT }}>{user?.full_name || user?.email}</strong></p>
+            </div>
+            <ul className="mx-auto mt-8 grid max-w-3xl grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
               {participants.map((p, index) => (
                 <li key={p.participant_id}>
                   <button
                     onClick={() => choose(p.participant_id)}
-                    className="group flex w-[152px] flex-col items-center gap-3 rounded-2xl p-1 outline-none focus-visible:ring-4 focus-visible:ring-white/70"
+                    aria-label={`Open ${displayName(p)}'s portal`}
+                    className="group flex min-h-[124px] w-full items-center gap-4 rounded-2xl border p-4 text-left shadow-[var(--cc-shadow-sm)] outline-none transition-all hover:-translate-y-0.5 hover:border-[var(--cc-plum)] hover:shadow-[var(--cc-shadow-md)] focus-visible:ring-2 focus-visible:ring-[var(--cc-plum)] sm:p-5"
+                    style={{ borderColor: BORDER, background: SURFACE }}
                   >
                     <ProfileAvatar
                       participant={p}
                       index={index}
-                      size={144}
-                      className="transition-transform duration-150 group-hover:scale-105 group-hover:ring-4 group-hover:ring-white"
+                      size={68}
+                      className="rounded-2xl transition-transform duration-150 group-hover:scale-105"
                     />
-                    <span className="max-w-full">
-                      <span className="block truncate text-[17px] font-bold transition-colors group-hover:text-white" style={{ color: TEXT }}>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[16px] font-bold" style={{ color: TEXT }}>
                         {displayName(p)}
                       </span>
-                      <span className="block truncate text-[13px]" style={{ color: MUTED }}>
-                        {p.relationship === "self" ? "You" : p.relationship_label}
+                      <span className="mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: "var(--cc-plum-soft)", color: "var(--cc-plum)" }}>
+                        {p.relationship === "self" ? "Your profile" : p.relationship_label || "Family member"}
                       </span>
                     </span>
+                    <ArrowRight size={18} className="shrink-0 transition-transform group-hover:translate-x-0.5" style={{ color: "var(--cc-plum)" }} />
                   </button>
                 </li>
               ))}
             </ul>
-          </>
+          </section>
         )}
       </main>
 
-      <footer className="space-y-1 text-center text-[13px]" style={{ color: MUTED }}>
-        <p>Signed in as <strong style={{ color: TEXT }}>{user?.full_name || user?.email}</strong></p>
-        <p>Missing someone? Contact your care provider.</p>
+      <footer className="border-t py-4 text-center text-[12px]" style={{ borderColor: BORDER, color: MUTED }}>
+        <p>Missing a profile? Contact your care provider.</p>
       </footer>
+      </div>
     </div>
   );
 }

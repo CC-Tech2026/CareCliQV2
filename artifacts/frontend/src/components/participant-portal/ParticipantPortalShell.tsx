@@ -139,21 +139,21 @@ export function ParticipantPortalShell({ children }: { children: React.ReactNode
             <DropdownMenu>
               <DropdownMenuTrigger
                 className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 outline-none transition-colors hover:bg-black/5 focus-visible:ring-2"
-                aria-label="Account menu"
+                aria-label={current ? `Account menu. Viewing ${displayName(current)}'s portal` : "Account menu"}
               >
                 {current ? (
                   <ProfileAvatar participant={current} index={currentIndex} size={36} className="!rounded-full" />
                 ) : (
                   <span className="h-9 w-9 rounded-full" style={{ background: "var(--cc-soft)" }} />
                 )}
-                <span className="hidden text-left sm:block">
+                <span className="block max-w-[112px] text-left sm:max-w-none">
                   <span className="block text-[13px] font-bold leading-tight" style={{ color: TEXT }}>
                     {current ? displayName(current) : user?.full_name}
                   </span>
                   {/* No email here — it's on show in a shared room; the open menu has it. */}
                   {current && current.relationship !== "self" && (
                     <span className="block text-[11px] leading-tight" style={{ color: MUTED }}>
-                      Viewing as {user?.full_name ?? "you"}
+                      <span className="truncate">Signed in as {user?.full_name ?? "your family"}</span>
                     </span>
                   )}
                 </span>
