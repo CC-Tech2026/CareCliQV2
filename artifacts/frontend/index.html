@@ -21,11 +21,12 @@
         position: fixed;
         inset: 0;
         z-index: 2147483000;
-        display: grid;
-        place-content: center;
-        justify-items: center;
-        gap: 12px;
-        background: #fff;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        /* Match the loop's warm ivory canvas so it disappears into the page. */
+        background: #faf7f2;
         color: #282738;
         font: 500 14px/1.4 Inter, system-ui, sans-serif;
         opacity: 1;
@@ -33,15 +34,72 @@
         transition: opacity 280ms ease, visibility 280ms ease;
       }
       #carecliq-splash.is-ready { opacity: 0; visibility: hidden; }
-      #carecliq-splash video { width: min(260px, 58vw); height: 190px; object-fit: contain; }
-      #carecliq-splash .splash-mark { display: none; width: 72px; height: 72px; object-fit: contain; }
-      #carecliq-splash .splash-progress { width: 104px; height: 3px; overflow: hidden; border-radius: 3px; background: #f4e8ef; }
+      #carecliq-splash .splash-video,
+      #carecliq-splash .splash-static-logo {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
+      #carecliq-splash .splash-video {
+        display: block;
+        top: 50%;
+        right: auto;
+        bottom: auto;
+        left: 50%;
+        width: min(72vw, 72vh);
+        height: min(72vw, 72vh);
+        opacity: 0;
+        mix-blend-mode: darken;
+        transform: translate(-50%, -50%);
+        transition: opacity 220ms ease;
+      }
+      #carecliq-splash .splash-video.is-playing {
+        opacity: 1;
+      }
+      #carecliq-splash .splash-static-logo {
+        display: none;
+        width: min(460px, 82vw);
+        height: min(460px, 60vh);
+        margin: auto;
+      }
+      #carecliq-splash .splash-initial-logo {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        z-index: 1;
+        width: min(34vw, 390px);
+        max-height: 30vh;
+        object-fit: contain;
+        transform: translate(-50%, -50%);
+        transition: opacity 220ms ease, visibility 220ms ease;
+      }
+      #carecliq-splash .splash-initial-logo.is-hidden {
+        opacity: 0;
+        visibility: hidden;
+      }
+      #carecliq-splash .splash-copy {
+        position: absolute;
+        z-index: 1;
+        right: 16px;
+        bottom: max(24px, 7vh);
+        left: 16px;
+        display: grid;
+        justify-items: center;
+        gap: 12px;
+        text-align: center;
+      }
+      #carecliq-splash .splash-progress { width: 120px; height: 3px; overflow: hidden; border-radius: 3px; background: #f4e8ef; }
       #carecliq-splash .splash-progress::after { content: ""; display: block; width: 42%; height: 100%; border-radius: inherit; background: #e8457a; animation: carecliq-loading 1.2s ease-in-out infinite; }
       @keyframes carecliq-loading { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
       @media (prefers-reduced-motion: reduce) {
         #carecliq-splash { transition: none; }
-        #carecliq-splash video, #carecliq-splash .splash-progress::after { display: none; animation: none; }
-        #carecliq-splash .splash-mark { display: block; }
+        #carecliq-splash .splash-video,
+        #carecliq-splash .splash-progress::after { display: none; animation: none; }
+        #carecliq-splash .splash-static-logo { display: block; }
+        #carecliq-splash .splash-initial-logo { display: none; }
       }
     </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -54,12 +112,15 @@
   </head>
   <body>
     <div id="carecliq-splash" role="status" aria-label="Loading CareCliQ">
-      <video autoplay loop muted playsinline preload="auto" poster="/carecliq-mark.png" aria-hidden="true">
+      <video class="splash-video" loop muted playsinline preload="auto" aria-hidden="true">
         <source src="/carecliq-loop.mp4" type="video/mp4" />
       </video>
-      <img class="splash-mark" src="/carecliq-mark.png" alt="" />
-      <span>Getting your CareCliQ workspace ready</span>
-      <span class="splash-progress" aria-hidden="true"></span>
+      <img class="splash-static-logo" src="/carecliQ_logo_new.png" alt="CareCliQ" />
+      <img class="splash-initial-logo" src="/carecliQ_logo_new.png" alt="" aria-hidden="true" />
+      <div class="splash-copy">
+        <span>Getting your CareCliQ workspace ready</span>
+        <span class="splash-progress" aria-hidden="true"></span>
+      </div>
     </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

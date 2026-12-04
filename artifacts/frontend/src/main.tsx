@@ -41,8 +41,21 @@ createRoot(document.getElementById("root")!).render(<App />);
 // Keep it briefly after React mounts, then fade it away into the app.
 const appSplash = document.getElementById("carecliq-splash");
 if (appSplash) {
+  const splashVideo = appSplash.querySelector<HTMLVideoElement>("video");
+  const splashInitialLogo = appSplash.querySelector<HTMLElement>(".splash-initial-logo");
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (splashVideo && !reduceMotion) {
+    // Move quickly from the complete mark into the smaller contained loop.
+    splashVideo.addEventListener("playing", () => {
+      splashInitialLogo?.classList.add("is-hidden");
+      splashVideo.classList.add("is-playing");
+    }, { once: true });
+    window.setTimeout(() => {
+      void splashVideo.play().catch(() => undefined);
+    }, 160);
+  }
   window.setTimeout(() => {
     appSplash.classList.add("is-ready");
     window.setTimeout(() => appSplash.remove(), 320);
-  }, 500);
+  }, 1700);
 }
