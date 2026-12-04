@@ -65,6 +65,47 @@ async def _require_participant_access(
 # ============================================================================
 
 
+# What a list of participants may carry. Lists show names and status, so
+# they get only those fields: anything else (health, behaviour, risk, history,
+# contacts, map coordinates, and any column added later) stays out of the
+# browser until someone opens a participant they're allowed to see. An
+# allowlist, so a new column is never sent by default.
+LIST_FIELDS = frozenset({
+    "id", "full_name", "preferred_name", "ndis_number", "organization_id", "branch_id",
+    "assigned_worker_id", "allied_health_id", "care_coordinator_id", "clinician_id",
+    "owner_user_id", "created_by", "user_id", "created_at", "updated_at", "profile_photo_url",
+    "primary_disability", "service_category", "risk_level",
+    "plan_status", "plan_start_date", "plan_end_date", "plan_management_type",
+    "total_budget", "total_used", "upcoming_review_date", "portal_review_date",
+    # Added by the list's own enrichment (plan fields above are overwritten from ndis_plans).
+    "goals",
+})
+# Contact details the office needs to find someone, book a meeting or send an
+# invoice. Coordinators and directors only; support workers get what a shift
+# needs from their shift details instead.
+OFFICE_LIST_FIELDS = frozenset({
+    "date_of_birth", "email", "phone", "address", "case_manager_name", "case_manager_email",
+})
+# Coordinator and director only (GET /{id}/restricted-clinical enforces the
+# same rule); never part of a participant record sent to anyone else.
+RESTRICTED_CLINICAL_FIELDS = (
+    "restricted_behavioural_notes", "behaviour_support_plan", "medications", "medical_alerts",
+)
+
+
+def list_view(row: dict, current_user: dict) -> dict:
+    allowed = LIST_FIELDS | (OFFICE_LIST_FIELDS if has_org_wide_access(current_user) else frozenset())
+    return {k: v for k, v in row.items() if k in allowed}
+
+
+def record_view(row: dict, current_user: dict) -> dict:
+    """A participant record without the restricted clinical fields, for
+    anyone but a coordinator or director."""
+    if not isinstance(row, dict) or has_org_wide_access(current_user):
+        return row
+    return {k: v for k, v in row.items() if k not in RESTRICTED_CLINICAL_FIELDS and not k.startswith("_")}
+
+
 @router.get("")
 async def list_participants(
     current_user: dict = Depends(get_current_user),
@@ -77,9 +118,12 @@ async def list_participants(
 
     Support worker:
         - assigned participants only
+
+    Each as a short list entry (list_view), not the whole record.
     """
 
-    return await participant_service.get_all_participants(current_user)
+    rows = await participant_service.get_all_participants(current_user)
+    return [list_view(r, current_user) for r in rows if isinstance(r, dict)]
 
 
 @router.post(
@@ -127,13 +171,15 @@ async def get_participant(
     current_user: dict = Depends(get_current_user),
 ):
     """
-    Retrieve single participant.
+    Retrieve single participant. Restricted clinical fields only for a
+    coordinator or director (record_view).
     """
 
-    return await _require_participant_access(
+    participant = await _require_participant_access(
         participant_id,
         current_user,
     )
+    return record_view(participant, current_user)
 
 
 @router.get("/{participant_id}/progress", response_model=ParticipantProgressResponse)
