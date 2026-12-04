@@ -128,6 +128,9 @@ async def get_credits(current_user: dict = Depends(get_current_user)):
 class TopUpRequest(BaseModel):
     # Where to send the person back to (a path in the app, e.g. "/hub").
     return_path: Optional[str] = Field(default=None, max_length=300)
+    # A$ cents before GST. Left out: one standard pack (older screens).
+    # The credits are worked out here, never taken from the browser.
+    amount_cents: Optional[int] = Field(default=None, ge=1, le=10_000_000)
 
 
 def _safe_return_path(path: Optional[str]) -> str:
@@ -139,7 +142,8 @@ def _safe_return_path(path: Optional[str]) -> str:
 
 @router.post("/credits/top-up", dependencies=[Depends(limit_ai_requests("quill-topup", 5, 30, "Buying credits"))])
 async def start_top_up(body: TopUpRequest, current_user: dict = Depends(get_current_user)):
-    """Starts a Stripe Checkout for one pack of Quill credits for this person."""
+    """Starts a Stripe Checkout for Quill credits for this person, for the
+    amount they chose (or one standard pack)."""
     _require_quill_access(current_user)
     org_id = get_user_organization_id(current_user)
     user_id = get_user_id(current_user)
@@ -152,12 +156,11 @@ async def start_top_up(body: TopUpRequest, current_user: dict = Depends(get_curr
         raise HTTPException(status_code=503, detail="Your Quill credits couldn't be loaded right now.")
     if st.paused_reason:
         raise HTTPException(status_code=409, detail=st.paused_reason)
-    if not quill_credits.can_buy_pack(st):
-        raise HTTPException(
-            status_code=409,
-            detail="You've bought the most credit packs allowed this month. Ask your managing director if you need more.",
-        )
-    credits, price_cents = quill_credits.pack()
+    price_cents = body.amount_cents if body.amount_cents is not None else quill_credits.pack()[1]
+    problem = quill_credits.topup_problem(price_cents, st.spent_this_month_cents)
+    if problem:
+        raise HTTPException(status_code=409 if "this month" in problem else 422, detail=problem)
+    credits = quill_credits.credits_for_amount(price_cents)
     path = _safe_return_path(body.return_path)
     sep = "&" if "?" in path else "?"
     base = settings.frontend_base_url.rstrip("/")

@@ -102,7 +102,7 @@ export const LARGER_TEAMS_NOTE = "Organisations with 100 or more users can talk 
 
 /** What a Quill credit is, for the line under the plans. */
 export function quillExplainer(pack: { credits: number; price: number }) {
-  return `Quill is the assistant built into CareCliQ for directors and coordinators. Most questions use one or two credits. Credits renew on the 1st of each month, and they can add ${formatCredits(pack.credits)} more for ${formatPlanPrice(pack.price)} + GST.`;
+  return `Quill is the assistant built into CareCliQ for directors and coordinators. Most questions use one or two credits. Credits renew on the 1st of each month, and they can buy more whenever they need: ${formatCredits(pack.credits)} for every ${formatPlanPrice(pack.price)} + GST, any whole-dollar amount from ${formatPlanPrice(pack.price)}.`;
 }
 
 export const SHARED_FEATURES = [

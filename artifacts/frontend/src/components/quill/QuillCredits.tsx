@@ -22,45 +22,140 @@ export function packPrice(c: QuillCredits): string {
   return c.pack.gst_added ? `${price} + GST` : price;
 }
 
-/** Sends the person to Stripe Checkout for one pack, and back here after. */
-function useBuyPack() {
-  const [state, setState] = useState<"idle" | "starting" | "error">("idle");
+const QUICK_DOLLARS = [5, 10, 20, 50];
+
+function aud(cents: number, { gst = false }: { gst?: boolean } = {}) {
+  const dollars = cents / 100;
+  const text = dollars.toLocaleString("en-AU", { style: "currency", currency: "AUD", minimumFractionDigits: dollars % 1 ? 2 : 0 });
+  return gst ? `${text} + GST` : text;
+}
+
+/** The buying rules, from a newer API or worked out from the pack on an older one. */
+function rulesOf(c: QuillCredits) {
+  if (c.topup) return c.topup;
+  return {
+    credits_per_dollar: (c.pack.credits * 100) / c.pack.price_cents,
+    min_cents: c.pack.price_cents,
+    max_cents: c.pack.price_cents,
+    step_cents: c.pack.price_cents,
+    monthly_limit_cents: 0,
+    spent_this_month_cents: 0,
+    left_this_month_cents: c.packs_left_this_month > 0 ? c.pack.price_cents : 0,
+    currency: c.pack.currency,
+    gst_added: c.pack.gst_added,
+  };
+}
+
+/** Sends the person to Stripe Checkout for the amount they chose, and back here after. */
+function useBuy() {
+  const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  async function buy() {
-    setState("starting");
+  async function buy(amountCents: number) {
+    setStarting(true);
     setError(null);
     try {
-      const url = await startQuillTopUp(`${window.location.pathname}${window.location.search}`);
+      const url = await startQuillTopUp(`${window.location.pathname}${window.location.search}`, amountCents);
       window.location.assign(url);
     } catch (err) {
-      setState("error");
+      setStarting(false);
       setError((err as Error)?.message || "Checkout couldn't be started. Please try again.");
     }
   }
-  return { buy, starting: state === "starting", error };
+  return { buy, starting, error };
 }
 
-function BuyButton({ credits, compact = false }: { credits: QuillCredits; compact?: boolean }) {
-  const { buy, starting, error } = useBuyPack();
-  const blocked = credits.packs_left_this_month <= 0 || !!credits.paused_reason;
+/** Choose how much to spend; the credits it buys show as you go. Whole
+ *  dollars, between the minimum and what's left this month. */
+function BuyCredits({ credits, compact = false }: { credits: QuillCredits; compact?: boolean }) {
+  const rules = rulesOf(credits);
+  const { buy, starting, error } = useBuy();
+  const maxNow = Math.min(rules.max_cents, rules.left_this_month_cents);
+  const quick = QUICK_DOLLARS.map((d) => d * 100).filter((c) => c >= rules.min_cents && c <= maxNow);
+  const [cents, setCents] = useState<number>(() => (quick.includes(2000) ? 2000 : quick[0] ?? rules.min_cents));
+  const [typed, setTyped] = useState("");
+  const amount = typed.trim() ? Math.round(Number(typed) * 100) : cents;
+  const valid = Number.isFinite(amount) && amount >= rules.min_cents && amount <= maxNow && amount % rules.step_cents === 0;
+  const creditCount = valid ? Math.floor((amount / 100) * rules.credits_per_dollar) : 0;
+  const blocked = !!credits.paused_reason || maxNow < rules.min_cents;
+  const fixedPack = rules.min_cents === rules.max_cents; // an older API: one pack size only
+
+  if (blocked && !credits.paused_reason) {
+    return (
+      <p className="text-[11.5px]" style={{ color: MUTED }}>
+        You've bought the most credits allowed this month. Ask your managing director if you need more.
+      </p>
+    );
+  }
+
+  let hint = "";
+  if (typed.trim() && !valid) {
+    if (!Number.isFinite(amount) || amount < rules.min_cents) hint = `The smallest amount is ${aud(rules.min_cents)}.`;
+    else if (amount > maxNow) hint = maxNow < rules.max_cents ? `You can buy up to ${aud(maxNow)} more this month.` : `The most at one time is ${aud(maxNow)}.`;
+    else hint = "Choose a whole-dollar amount.";
+  }
+
   return (
-    <div>
+    <div className="space-y-2">
+      {!fixedPack && (
+        <div role="group" aria-label="Amount" className="flex flex-wrap items-center gap-1.5">
+          {quick.map((c) => {
+            const on = !typed.trim() && cents === c;
+            return (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={on}
+                onClick={() => { setCents(c); setTyped(""); }}
+                disabled={blocked || starting}
+                className={`rounded-full border font-semibold tabular-nums transition-colors disabled:opacity-40 ${compact ? "h-7 px-2.5 text-[11.5px]" : "h-8 px-3 text-[12.5px]"}`}
+                style={{
+                  borderColor: on ? "transparent" : BORDER,
+                  background: on ? "var(--cc-brand-purple-soft)" : "transparent",
+                  color: on ? "var(--cc-brand-purple)" : TEXT,
+                }}
+              >
+                {aud(c)}
+              </button>
+            );
+          })}
+          <label className={`flex items-center gap-1 rounded-full border px-2.5 ${compact ? "h-7" : "h-8"}`} style={{ borderColor: typed.trim() ? "var(--cc-brand-purple)" : BORDER }}>
+            <span className="text-[12px]" style={{ color: MUTED }}>Other $</span>
+            <input
+              inputMode="numeric"
+              aria-label="Another amount in dollars"
+              value={typed}
+              onChange={(e) => setTyped(e.target.value.replace(/[^0-9]/g, "").slice(0, 4))}
+              disabled={blocked || starting}
+              placeholder={String(rules.min_cents / 100)}
+              className="w-12 bg-transparent text-[12.5px] font-semibold tabular-nums outline-none"
+              style={{ color: TEXT }}
+            />
+          </label>
+        </div>
+      )}
+
+      <p className="text-[12px] tabular-nums" style={{ color: hint ? "var(--cc-danger-text)" : MUTED }} aria-live="polite">
+        {hint || (valid ? `${aud(amount, { gst: rules.gst_added })} buys ${creditCount.toLocaleString("en-AU")} credits.` : "")}
+      </p>
+
       <button
         type="button"
-        onClick={() => void buy()}
-        disabled={starting || blocked}
+        onClick={() => valid && void buy(amount)}
+        disabled={starting || blocked || !valid}
         className={`flex items-center justify-center rounded-lg font-semibold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-40 ${compact ? "h-8 px-3 text-[12px]" : "h-9 px-4 text-[12.5px]"}`}
         style={{ background: CTA }}
       >
-        {starting ? "Opening checkout..." : `Add ${credits.pack.credits} credits for ${packPrice(credits)}`}
+        {starting ? "Opening checkout..." : valid ? `Buy ${creditCount.toLocaleString("en-AU")} credits` : "Buy credits"}
       </button>
-      {credits.packs_left_this_month <= 0 && !credits.paused_reason && (
-        <p className="mt-1.5 text-[11.5px]" style={{ color: MUTED }}>
-          You've bought the most packs allowed this month. Ask your managing director if you need more.
+      {!compact && rules.monthly_limit_cents > 0 && (
+        <p className="text-[11.5px]" style={{ color: MUTED }}>
+          $1 buys {Math.floor(rules.credits_per_dollar).toLocaleString("en-AU")} credits.
+          From {aud(rules.min_cents)} up to {aud(rules.max_cents)} at a time, and {aud(rules.monthly_limit_cents)} a month each
+          {rules.spent_this_month_cents > 0 ? ` (${aud(rules.left_this_month_cents)} left this month)` : ""}.
         </p>
       )}
       {error && (
-        <p role="alert" className="mt-1.5 text-[11.5px]" style={{ color: "var(--cc-danger-text)" }}>
+        <p role="alert" className="text-[11.5px]" style={{ color: "var(--cc-danger-text)" }}>
           {error}
         </p>
       )}
@@ -95,7 +190,7 @@ export function OutOfCredits({ credits }: { credits: QuillCredits | null }) {
         Your {credits.allowance} monthly credits come back on {renewsLabel(credits.renews_on)}. Bought credits are used
         after your monthly ones and last 12 months.
       </p>
-      <BuyButton credits={credits} compact />
+      <BuyCredits credits={credits} compact />
     </div>
   );
 }
@@ -177,10 +272,10 @@ export function CreditsSection({
 
       <div className="border-t pt-3" style={{ borderColor: BORDER }}>
         <p className="mb-2 text-[12px]" style={{ color: MUTED }}>
-          Can't wait for the renewal? Buy a pack, paid by card through Stripe and invoiced to your organisation.
-          The credits are yours, used after your monthly ones and kept for 12 months.
+          Can't wait for the renewal? Buy more for any amount, paid by card through Stripe and invoiced to your
+          organisation. The credits are yours, used after your monthly ones and kept for 12 months.
         </p>
-        <BuyButton credits={credits} />
+        <BuyCredits credits={credits} />
       </div>
     </div>
   );

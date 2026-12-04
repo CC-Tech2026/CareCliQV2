@@ -103,4 +103,4 @@ def test_signup_plans_lists_quill_allowance_for_every_plan():
     assert set(body["quill"]) == {"small", "medium", "large", "enterprise"}
     assert body["quill"]["small"] == {"person_credits": 1000, "org_credits": 8000}
     assert body["quill"]["large"]["org_credits"] == 35000
-    assert body["quill_pack"] == {"credits": 1500, "price": 5.0}
+    assert body["quill_pack"] == {"credits": 1500, "price": 5.0, "credits_per_dollar": 300.0}

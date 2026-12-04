@@ -80,7 +80,12 @@ async def get_signup_plans():
     return {
         "plans": plans,
         "quill": quill,
-        "quill_pack": {"credits": pack_credits, "price": pack_cents / 100},
+        "quill_pack": {
+            "credits": pack_credits,
+            "price": pack_cents / 100,
+            # Any whole-dollar amount from A$5 at this rate.
+            "credits_per_dollar": round(pack_credits * 100 / pack_cents, 2),
+        },
     }
 
 

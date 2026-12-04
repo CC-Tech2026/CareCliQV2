@@ -293,8 +293,8 @@ def create_quill_topup_checkout(
                 "unit_amount": price_cents,
                 "tax_behavior": "exclusive",
                 "product_data": {
-                    "name": f"Quill credits ({credits})",
-                    "description": "Extra Quill answers for this month and the next 12. Used after your monthly allowance.",
+                    "name": f"Quill credits ({credits:,})",
+                    "description": "Extra Quill answers, kept for 12 months. Used after your monthly allowance.",
                 },
             },
         }],

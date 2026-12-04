@@ -13,8 +13,11 @@ How it works
   monthly allowance that renews on the 1st of the month. The whole
   organisation's included use is also capped, by plan, so a provider with
   many coordinators can't draw more than its plan was priced for.
-* When the allowance is gone, a person can buy a pack (1,500 credits for
-  A$5 + GST) through Stripe. Bought credits are theirs, are used only after
+* When the allowance is gone, a person can buy credits through Stripe for
+  an amount they choose, at 300 credits per A$1 + GST (so A$5 buys 1,500):
+  at least A$5 (card fees make less not worth it), at most A$100 at a time
+  and A$200 a month each. The server works out the credits; the browser
+  only sends the amount. Bought credits are theirs, are used only after
   the monthly allowance, and last 12 months.
 * Two hard ceilings on real cost, whatever the credits say: per
   organisation per month, and across all of CareCliQ per month. These catch
@@ -55,9 +58,17 @@ STANDARD_MODEL = "gpt-4o-mini"
 # swapped in without a price is over-counted rather than given away.
 _UNKNOWN_PRICE = MODEL_PRICES_USD["claude-opus-5-5"]
 
+# The rate: this many credits for this many cents (A$, GST added at
+# checkout). 1,500 for A$5 is 300 credits per dollar.
 PACK_CREDITS_DEFAULT = 1_500
-PACK_PRICE_CENTS_DEFAULT = 500  # A$5.00, GST added at checkout
+PACK_PRICE_CENTS_DEFAULT = 500
 TOPUP_LIFETIME_DAYS = 365
+# What one person can spend on credits (A$ cents, before GST).
+MIN_TOPUP_CENTS_DEFAULT = 500
+MAX_TOPUP_CENTS_DEFAULT = 10_000
+MONTHLY_TOPUP_LIMIT_CENTS_DEFAULT = 20_000
+# Whole dollars only: easy to read on a receipt and to check.
+TOPUP_STEP_CENTS = 100
 
 # Monthly allowance per Quill user, and the organisation's included total.
 _PLAN_ALLOWANCES = {
@@ -86,6 +97,9 @@ class CreditSettings:
     pack_credits: int
     pack_price_cents: int
     max_packs_per_month: int
+    min_topup_cents: int
+    max_topup_cents: int
+    monthly_topup_limit_cents: int
     org_monthly_cost_cap_usd: float
     global_monthly_cost_cap_usd: float
 
@@ -96,6 +110,9 @@ def _settings() -> CreditSettings:
         pack_credits=int(_env_number("QUILL_PACK_CREDITS", PACK_CREDITS_DEFAULT)) or PACK_CREDITS_DEFAULT,
         pack_price_cents=int(_env_number("QUILL_PACK_PRICE_CENTS", PACK_PRICE_CENTS_DEFAULT)) or PACK_PRICE_CENTS_DEFAULT,
         max_packs_per_month=int(_env_number("QUILL_MAX_PACKS_PER_MONTH", 5)),
+        min_topup_cents=int(_env_number("QUILL_MIN_TOPUP_CENTS", MIN_TOPUP_CENTS_DEFAULT)) or MIN_TOPUP_CENTS_DEFAULT,
+        max_topup_cents=int(_env_number("QUILL_MAX_TOPUP_CENTS", MAX_TOPUP_CENTS_DEFAULT)) or MAX_TOPUP_CENTS_DEFAULT,
+        monthly_topup_limit_cents=int(_env_number("QUILL_MONTHLY_TOPUP_LIMIT_CENTS", MONTHLY_TOPUP_LIMIT_CENTS_DEFAULT)),
         # 0 means "work it out from the plan" (see org_cost_cap_usd).
         org_monthly_cost_cap_usd=_env_number("QUILL_ORG_MONTHLY_COST_CAP_USD", 0),
         global_monthly_cost_cap_usd=_env_number("QUILL_GLOBAL_MONTHLY_COST_CAP_USD", 300),
@@ -113,11 +130,44 @@ def plan_allowance(plan_tier: Optional[str]) -> tuple[int, int]:
     )
 
 
-def org_cost_cap_usd(org_total_credits: int) -> float:
+def org_cost_cap_usd(org_total_credits: int, bought_this_month: int = 0) -> float:
+    """The organisation's real-cost ceiling for the month: what its included
+    credits and the credits its people bought this month are worth, times
+    the multiple. Bought credits raise it, so paying never gets a practice
+    paused. A fixed QUILL_ORG_MONTHLY_COST_CAP_USD still raises with them."""
     s = _settings()
+    bought_value = bought_this_month * s.credit_usd * _ORG_COST_CAP_MULTIPLE
     if s.org_monthly_cost_cap_usd:
-        return s.org_monthly_cost_cap_usd
-    return max(5.0, org_total_credits * s.credit_usd * _ORG_COST_CAP_MULTIPLE)
+        return s.org_monthly_cost_cap_usd + bought_value
+    return max(5.0, org_total_credits * s.credit_usd * _ORG_COST_CAP_MULTIPLE + bought_value)
+
+
+def credits_for_amount(amount_cents: int) -> int:
+    """Credits bought for an amount (A$ cents before GST), at the pack rate,
+    rounded down to a whole credit."""
+    s = _settings()
+    return (int(amount_cents) * s.pack_credits) // s.pack_price_cents
+
+
+def topup_problem(amount_cents: int, spent_this_month_cents: int) -> Optional[str]:
+    """Why this amount can't be bought now, in words for the person, or None."""
+    s = _settings()
+    dollars = lambda c: f"${c / 100:,.0f}"
+    if amount_cents < s.min_topup_cents:
+        return f"The smallest amount is {dollars(s.min_topup_cents)}."
+    if amount_cents > s.max_topup_cents:
+        return f"The most at one time is {dollars(s.max_topup_cents)}."
+    if amount_cents % TOPUP_STEP_CENTS:
+        return "Choose a whole-dollar amount."
+    left = max(s.monthly_topup_limit_cents - spent_this_month_cents, 0)
+    if s.monthly_topup_limit_cents and amount_cents > left:
+        if left < s.min_topup_cents:
+            return (
+                f"You've bought {dollars(s.monthly_topup_limit_cents)} of credits this month, the most allowed. "
+                "Ask your managing director if you need more."
+            )
+        return f"You can buy up to {dollars(left)} more this month."
+    return None
 
 
 def period_start(now: Optional[datetime] = None) -> date:
@@ -184,6 +234,8 @@ class CreditStatus:
     remaining: float
     packs_bought_this_month: int
     paused_reason: Optional[str]
+    # A$ cents this person spent on credits this month (before GST).
+    spent_this_month_cents: int = 0
 
     def as_dict(self) -> dict[str, Any]:
         s = _settings()
@@ -206,6 +258,21 @@ class CreditStatus:
                 "gst_added": True,
             },
             "packs_left_this_month": max(s.max_packs_per_month - self.packs_bought_this_month, 0),
+            # Buying any amount (newer screens use this; "pack" is the default).
+            "topup": {
+                "credits_per_dollar": round(s.pack_credits * 100 / s.pack_price_cents, 2),
+                "min_cents": s.min_topup_cents,
+                "max_cents": s.max_topup_cents,
+                "step_cents": TOPUP_STEP_CENTS,
+                "monthly_limit_cents": s.monthly_topup_limit_cents,
+                "spent_this_month_cents": self.spent_this_month_cents,
+                "left_this_month_cents": (
+                    max(s.monthly_topup_limit_cents - self.spent_this_month_cents, 0)
+                    if s.monthly_topup_limit_cents else s.max_topup_cents
+                ),
+                "currency": "aud",
+                "gst_added": True,
+            },
         }
 
 
@@ -224,7 +291,7 @@ def _org_plan_tier(organization_id: str) -> Optional[str]:
 def _active_topups(user_id: str, now: datetime) -> list[dict]:
     return (
         get_supabase_admin().table("quill_credit_topups")
-        .select("credits, created_at, expires_at")
+        .select("credits, amount_cents, created_at, expires_at")
         .eq("user_id", user_id)
         .gt("expires_at", now.isoformat())
         .order("created_at")
@@ -259,13 +326,16 @@ def credit_status(user_id: str, organization_id: str, now: Optional[datetime] = 
     allowance_left = max(min(person - user_included, org_total - org_included), 0.0)
     topup_balance = max(sum(int(r["credits"]) for r in topups) - topup_used, 0.0)
     month_start_utc = datetime.combine(start, datetime.min.time(), APP_TIMEZONE).astimezone(timezone.utc)
-    packs_this_month = sum(1 for r in topups if _parse(r["created_at"]) >= month_start_utc)
+    this_month = [r for r in topups if _parse(r["created_at"]) >= month_start_utc]
+    packs_this_month = len(this_month)
+    spent_this_month = sum(int(r.get("amount_cents") or 0) for r in this_month)
+    org_bought = _org_credits_bought_since(organization_id, month_start_utc)
 
     paused = None
     if s.global_monthly_cost_cap_usd and global_cost >= s.global_monthly_cost_cap_usd:
         logger.error("Quill paused: CareCliQ-wide monthly AI cost US$%.2f reached the cap", global_cost)
         paused = "Quill is paused for everyone until the 1st while we look into unusually high use."
-    elif org_cost >= org_cost_cap_usd(org_total):
+    elif org_cost >= org_cost_cap_usd(org_total, org_bought):
         logger.error("Quill paused for org %s: monthly AI cost US$%.2f reached the cap", organization_id, org_cost)
         paused = "Your organisation has reached this month's Quill limit. It renews on the 1st."
 
@@ -281,7 +351,25 @@ def credit_status(user_id: str, organization_id: str, now: Optional[datetime] = 
         remaining=allowance_left + topup_balance,
         packs_bought_this_month=packs_this_month,
         paused_reason=paused,
+        spent_this_month_cents=spent_this_month,
     )
+
+
+def _org_credits_bought_since(organization_id: str, since: datetime) -> int:
+    """Credits the organisation's people bought since a moment (this month)."""
+    try:
+        rows = (
+            get_supabase_admin().table("quill_credit_topups")
+            .select("credits")
+            .eq("organization_id", organization_id)
+            .gte("created_at", since.isoformat())
+            .limit(1000)
+            .execute()
+        ).data or []
+    except Exception as exc:
+        logger.warning("Could not read bought credits for org %s: %s", organization_id, exc)
+        return 0
+    return sum(int(r.get("credits") or 0) for r in rows)
 
 
 def _parse(value: Any) -> datetime:

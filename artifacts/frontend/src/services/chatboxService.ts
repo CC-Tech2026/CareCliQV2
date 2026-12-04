@@ -62,17 +62,31 @@ export interface QuillCredits {
   paused_reason: string | null;
   pack: { credits: number; price_cents: number; currency: string; gst_added: boolean };
   packs_left_this_month: number;
+  /** Buying any whole-dollar amount (APIs from 2026-12-04; older ones leave it out). */
+  topup?: {
+    credits_per_dollar: number;
+    min_cents: number;
+    max_cents: number;
+    step_cents: number;
+    monthly_limit_cents: number;
+    spent_this_month_cents: number;
+    left_this_month_cents: number;
+    currency: string;
+    gst_added: boolean;
+  };
 }
 
 export function getQuillCredits() {
   return jsonFetch<QuillCredits>("/api/chatbox/credits");
 }
 
-/** Starts Stripe Checkout for one credit pack; resolves to the Checkout URL. */
-export async function startQuillTopUp(returnPath: string) {
+/** Starts Stripe Checkout for credits; resolves to the Checkout URL.
+ *  `amountCents` is A$ before GST; left out, one standard pack. The server
+ *  works out the credits. */
+export async function startQuillTopUp(returnPath: string, amountCents?: number) {
   const res = await jsonFetch<{ checkout_url: string }>("/api/chatbox/credits/top-up", {
     method: "POST",
-    body: JSON.stringify({ return_path: returnPath }),
+    body: JSON.stringify({ return_path: returnPath, ...(amountCents ? { amount_cents: amountCents } : {}) }),
   });
   return res.checkout_url;
 }

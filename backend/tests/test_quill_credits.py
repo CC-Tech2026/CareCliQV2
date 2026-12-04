@@ -244,3 +244,88 @@ def test_an_ordinary_answer_is_left_alone():
 
     answer = "Three workers are on shift.\n\n- **Roster:** Tom Walsh starts at 3 pm."
     assert document_from_reply(answer, []) == (answer, [])
+
+
+# ── Buying any amount (2026-12-04) ──────────────────────────────────────────
+
+
+@pytest.mark.parametrize("cents,credits", [(500, 1_500), (1_000, 3_000), (2_000, 6_000), (10_000, 30_000), (700, 2_100)])
+def test_credits_follow_the_rate_of_1500_for_5_dollars(cents, credits):
+    assert qc.credits_for_amount(cents) == credits
+
+
+@pytest.mark.parametrize("cents,spent,problem", [
+    (2_000, 0, None),
+    (500, 0, None),
+    (400, 0, "smallest"),
+    (10_100, 0, "most at one time"),
+    (2_050, 0, "whole-dollar"),
+    (5_000, 18_000, "up to $20 more"),
+    (500, 19_800, "most allowed"),
+])
+def test_amount_rules(cents, spent, problem):
+    got = qc.topup_problem(cents, spent)
+    if problem is None:
+        assert got is None
+    else:
+        assert got and problem in got
+
+
+def test_limits_can_be_changed_by_setting(monkeypatch):
+    monkeypatch.setenv("QUILL_MAX_TOPUP_CENTS", "50000")
+    monkeypatch.setenv("QUILL_MONTHLY_TOPUP_LIMIT_CENTS", "100000")
+    assert qc.topup_problem(50_000, 0) is None
+    assert _status().as_dict()["topup"]["max_cents"] == 50_000
+
+
+def test_bought_credits_raise_the_organisation_cost_ceiling():
+    # 8,000 included credits: US$20. 6,000 bought on top: another US$15.
+    assert qc.org_cost_cap_usd(8000, 6000) == 35.0
+    assert qc.org_cost_cap_usd(8000) == 20.0
+
+
+def test_status_reports_what_can_still_be_bought():
+    st = _status(spent_this_month_cents=15_000)
+    t = st.as_dict()["topup"]
+    assert t["credits_per_dollar"] == 300
+    assert (t["min_cents"], t["max_cents"], t["step_cents"]) == (500, 10_000, 100)
+    assert t["left_this_month_cents"] == 5_000
+    assert st.as_dict()["pack"]["credits"] == 1_500  # older screens keep working
+
+
+def _start(amount_cents=None, spent=0, paused=None):
+    import asyncio
+    from backend.app.api import chatbox
+
+    st = _status(spent_this_month_cents=spent, paused_reason=paused)
+    user = {"sub": "u1", "role": "managing_director", "organization_id": "o1"}
+    with patch.object(chatbox.quill_credits, "credit_status", return_value=st), \
+         patch.object(chatbox.stripe_service, "create_quill_topup_checkout", return_value="https://checkout.test/x") as checkout, \
+         patch.object(chatbox.audit_service, "log_action", new=MagicMock()) as audit:
+        audit.side_effect = None
+        async def _noop(**_k):
+            return True
+        audit.side_effect = _noop
+        out = asyncio.run(chatbox.start_top_up(chatbox.TopUpRequest(return_path="/hub", amount_cents=amount_cents), user))
+    return out, checkout
+
+
+def test_top_up_charges_the_chosen_amount_and_works_out_the_credits():
+    out, checkout = _start(2_000)
+    assert out["checkout_url"] == "https://checkout.test/x"
+    kwargs = checkout.call_args.kwargs
+    assert (kwargs["price_cents"], kwargs["credits"]) == (2_000, 6_000)
+
+
+def test_top_up_without_an_amount_is_one_standard_pack():
+    _, checkout = _start(None)
+    assert (checkout.call_args.kwargs["price_cents"], checkout.call_args.kwargs["credits"]) == (500, 1_500)
+
+
+@pytest.mark.parametrize("amount,spent,code", [(450, 0, 422), (2_050, 0, 422), (20_000, 0, 422), (2_000, 19_000, 409)])
+def test_top_up_refuses_bad_amounts(amount, spent, code):
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as e:
+        _start(amount, spent)
+    assert e.value.status_code == code
