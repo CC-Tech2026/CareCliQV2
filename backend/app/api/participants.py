@@ -98,12 +98,32 @@ def list_view(row: dict, current_user: dict) -> dict:
     return {k: v for k, v in row.items() if k in allowed}
 
 
+# Office administration a support worker doesn't need to support someone:
+# funding, plan management, case manager, past addresses, exact map
+# coordinates (the clock-in check runs on the server), portal follow-up and
+# bookkeeping. Care and safety details (allergies, routines, behaviour and
+# communication guidance, emergency contacts, GP, today's address and access
+# notes) stay. Behaviour notes for a shift come through the worker's own
+# shift and client endpoints, on purpose.
+WORKER_HIDDEN_FIELDS = frozenset({
+    "address_history", "latitude", "longitude",
+    "case_manager_name", "case_manager_email", "case_manager_phone",
+    "total_budget", "total_used", "ndis_plan_id", "plan_management_type",
+    "portal_not_using_note", "portal_not_using_reason", "portal_not_using_recorded_at",
+    "portal_not_using_recorded_by", "portal_review_date",
+    "external_pseudonym", "pii_encrypted", "disposal_date", "is_purged",
+    "briefing_content_version", "owner_user_id", "created_by",
+})
+
+
 def record_view(row: dict, current_user: dict) -> dict:
-    """A participant record without the restricted clinical fields, for
-    anyone but a coordinator or director."""
+    """A participant record for whoever asked: the whole record for a
+    coordinator or director; for anyone else, without the restricted clinical
+    fields and the office administration above."""
     if not isinstance(row, dict) or has_org_wide_access(current_user):
         return row
-    return {k: v for k, v in row.items() if k not in RESTRICTED_CLINICAL_FIELDS and not k.startswith("_")}
+    hidden = set(RESTRICTED_CLINICAL_FIELDS) | WORKER_HIDDEN_FIELDS
+    return {k: v for k, v in row.items() if k not in hidden and not k.startswith("_")}
 
 
 @router.get("")

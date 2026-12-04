@@ -75,3 +75,14 @@ def test_a_support_worker_never_gets_the_restricted_clinical_fields():
 def test_coordinators_and_directors_still_get_the_full_record(user):
     rec = _record(user)
     assert all(rec[k] for k in api.RESTRICTED_CLINICAL_FIELDS)
+
+
+def test_a_support_workers_record_keeps_care_details_but_not_office_administration():
+    full = {**FULL, "total_budget": 50000, "case_manager_phone": "1", "portal_review_date": "x",
+            "daily_routine": "breakfast 8am", "communication_guidance": "short sentences"}
+    with patch.object(api, "_require_participant_access", new=AsyncMock(return_value=full)):
+        rec = asyncio.run(api.get_participant("p1", WORKER))
+    for k in ("address_history", "latitude", "longitude", "total_budget", "case_manager_phone", "portal_review_date"):
+        assert k not in rec, k
+    for k in ("allergies", "daily_routine", "communication_guidance", "emergency_contact_number", "gp_name", "address", "phone"):
+        assert k in rec, k

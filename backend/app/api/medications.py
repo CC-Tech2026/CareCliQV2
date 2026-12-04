@@ -30,6 +30,21 @@ def _require_coordinator(current_user: dict) -> str:
     return str(org_id)
 
 
+def _require_participant_in_org(participant_id: str, org_id: str) -> None:
+    """A participant of the caller's own organisation, else 404: medications
+    and their documents are never read or written against another
+    organisation's participant."""
+    from ..services.supabase_client import get_supabase_admin
+
+    rows = (
+        get_supabase_admin().table("participants").select("id")
+        .eq("id", participant_id).eq("organization_id", org_id).limit(1).execute().data
+        or []
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail="Participant not found.")
+
+
 def _require_verifier(current_user: dict) -> str:
     """Verifying/rejecting a medication is open to support coordinators and managing directors."""
     if not has_org_wide_access(current_user):
@@ -80,6 +95,7 @@ async def list_participant_medications(
     current_user: dict = Depends(get_current_user),
 ):
     org_id = _require_coordinator(current_user)
+    _require_participant_in_org(participant_id, org_id)
     return {"medications": medication_service.list_medications(participant_id, org_id, status)}
 
 
@@ -97,6 +113,7 @@ async def upload_medication_document(
     from this call alone. Pass replaces_document_id when this upload is a renewed/reissued
     version of a document already on file, to mark the old one as superseded."""
     org_id = _require_coordinator(current_user)
+    _require_participant_in_org(participant_id, org_id)
     contents = await file.read()
     if not contents:
         raise HTTPException(status_code=422, detail="File is empty.")
@@ -120,6 +137,7 @@ async def list_participant_medication_documents(
     current_user: dict = Depends(get_current_user),
 ):
     org_id = _require_coordinator(current_user)
+    _require_participant_in_org(participant_id, org_id)
     return {"documents": medication_document_service.list_documents_for_participant(participant_id, org_id)}
 
 
@@ -139,6 +157,7 @@ async def create_participant_medication(
     current_user: dict = Depends(get_current_user),
 ):
     org_id = _require_coordinator(current_user)
+    _require_participant_in_org(participant_id, org_id)
     medication = medication_service.create_medication(
         participant_id,
         org_id,
