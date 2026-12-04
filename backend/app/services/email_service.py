@@ -465,8 +465,8 @@ def send_invitation_email(
     )
     where = (
         "" if worker
-        else "\nSet up your account on the CareCliQ website, on a computer or tablet. "
-        "The CareCliQ phone app is only for support workers.\n"
+        else "\nSet up your account in your web browser, on a computer, tablet or phone. "
+        "There's nothing to install: the CareCliQ app is only for support workers.\n"
     )
     text_body = (
         f"You have been invited to join {org_label} as {role_label}.\n\n"
@@ -1179,8 +1179,8 @@ def _build_invitation_html(
 </p>"""
         if worker
         else f"""<p style="margin:24px 0 0;font-size:13px;line-height:1.6;color:{_MUTED};">
-  Set up your account on the CareCliQ website, on a computer or tablet. The CareCliQ phone app
-  is only for support workers, so there's no code to enter.
+  Set up your account in your web browser, on a computer, tablet or phone. There's nothing to
+  install and no code to enter: the CareCliQ app is only for support workers.
 </p>"""
     )
     # The organisation's own logo when it has one; otherwise its name, never

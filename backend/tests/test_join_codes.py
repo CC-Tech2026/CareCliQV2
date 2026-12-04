@@ -87,7 +87,7 @@ def test_an_old_office_code_is_refused_without_handing_out_the_token(role):
         with pytest.raises(HTTPException) as e:
             asyncio.run(inv.lookup_invite_code("123456", request))
     assert e.value.status_code == 403
-    assert "website" in e.value.detail
+    assert "web browser" in e.value.detail
     assert "SECRET-TOKEN" not in str(e.value.detail)
 
 
@@ -115,7 +115,7 @@ def test_office_invitation_emails_send_people_to_the_website_with_no_code(role):
     text = _sent(role, "999888")  # even if a code were passed by mistake
     assert "999888" not in text
     assert "join code" not in text.lower()
-    assert "website" in text and "only for support workers" in text
+    assert "web browser" in text and "only for support workers" in text and "nothing to install" in text.lower()
 
 
 def test_support_worker_emails_still_carry_the_app_join_code():

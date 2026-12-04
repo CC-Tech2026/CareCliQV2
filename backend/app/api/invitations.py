@@ -794,7 +794,7 @@ async def lookup_invite_code(code: str, request: Request):
             # hand its token out for a 6-digit code; send them to the link.
             raise HTTPException(
                 status_code=403,
-                detail="This invitation is for the CareCliQ website, not the app. Open the link in your invitation email on a computer or tablet to set up your account.",
+                detail="This invitation is for the CareCliQ website, not the app. Open the link in your invitation email in your web browser to set up your account. There is nothing to install.",
             )
 
         org_name = None

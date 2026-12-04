@@ -10,6 +10,16 @@ import { installGlobalErrorReporting } from "@/lib/error-reporting";
 
 installGlobalErrorReporting();
 
+// Never offer to install the website. Coordinators and directors use it in the
+// browser, and support workers use the CareCliQ app from the app stores, so
+// Chrome's automatic "Install app" banner only confuses people (it showed on
+// invitation links opened on a phone). The manifest stays: on iPhone, office
+// staff who want notifications add CareCliQ to their Home Screen themselves,
+// as Settings > Notifications explains.
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+});
+
 // Apply stored theme before first paint to prevent flash
 initTheme();
 
