@@ -453,15 +453,25 @@ def send_invitation_email(
     role_label = ROLE_LABELS.get(role, role.replace("_", " ").title())
     org_label = organization_name or "CareCliQ"
     subject = f"You're invited to join {org_label}"
+    # The app and its join code are for support workers; everyone else sets
+    # up on the website from the link.
+    worker = role == "support_worker"
+    if not worker:
+        short_code = None
     code_line = (
-        f"\nYour mobile join code is: {short_code}\n"
+        f"\nSetting up in the CareCliQ app? Your join code is: {short_code}\n"
         if short_code
         else ""
+    )
+    where = (
+        "" if worker
+        else "\nSet up your account on the CareCliQ website, on a computer or tablet. "
+        "The CareCliQ phone app is only for support workers.\n"
     )
     text_body = (
         f"You have been invited to join {org_label} as {role_label}.\n\n"
         f"Accept your invitation here:\n{invite_url}\n"
-        f"{code_line}\n"
+        f"{code_line}{where}\n"
         "This secure invitation link expires in 7 days."
     )
     html_body = _build_invitation_html(
@@ -471,6 +481,7 @@ def send_invitation_email(
         short_code=short_code,
         logo_url=logo_url,
         accent_color=brand_accent_color,
+        worker=worker,
     )
     send_email(
         to_email=to_email,
@@ -1144,20 +1155,34 @@ def _build_invitation_html(
     short_code: str | None = None,
     logo_url: str | None = None,
     accent_color: str | None = None,
+    worker: bool = True,
 ) -> str:
     safe_org = escape(organization_name)
+    if not worker:
+        short_code = None
     safe_role = escape(role_label)
     code_block = ""
     if short_code:
         code_block = f"""<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px;border:1px solid {_RULE};border-radius:14px;">
   <tr>
     <td style="padding:18px 20px;font-family:{_FONT};">
-      <div style="font-size:14px;font-weight:700;color:{_INK};">Using the CareCliQ mobile app?</div>
-      <div style="padding-top:2px;font-size:13px;line-height:1.5;color:{_MUTED};">Enter this join code when the app asks for it.</div>
+      <div style="font-size:14px;font-weight:700;color:{_INK};">Setting up in the CareCliQ app?</div>
+      <div style="padding-top:2px;font-size:13px;line-height:1.5;color:{_MUTED};">Tap Activate account in the app and enter this join code.</div>
       <div style="padding-top:12px;font-size:28px;font-weight:800;letter-spacing:0.2em;color:{_INK};">{escape(short_code)}</div>
     </td>
   </tr>
 </table>"""
+    closing = (
+        f"""<p style="margin:24px 0 0;font-size:13px;line-height:1.6;color:{_MUTED};">
+  The CareCliQ app works in English, Vietnamese, Chinese and Arabic, and you can write or speak
+  your notes in your own language.
+</p>"""
+        if worker
+        else f"""<p style="margin:24px 0 0;font-size:13px;line-height:1.6;color:{_MUTED};">
+  Set up your account on the CareCliQ website, on a computer or tablet. The CareCliQ phone app
+  is only for support workers, so there's no code to enter.
+</p>"""
+    )
     # The organisation's own logo when it has one; otherwise its name, never
     # CareCliQ's logo, so the invite reads as coming from the employer.
     if logo_url:
@@ -1178,10 +1203,7 @@ def _build_invitation_html(
 </p>
 {_ink_button(invite_url, "Accept invitation")}
 {code_block}
-<p style="margin:24px 0 0;font-size:13px;line-height:1.6;color:{_MUTED};">
-  The mobile app works in English, Vietnamese, Chinese and Arabic, and you can write or speak
-  your notes in your own language.
-</p>
+{closing}
 """
     return _account_email_shell(
         preheader=f"{organization_name} has invited you to join as {role_label}.",

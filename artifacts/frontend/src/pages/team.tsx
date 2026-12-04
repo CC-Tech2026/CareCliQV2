@@ -387,8 +387,10 @@ export default function Team() {
         }),
       );
       if (!result) return;
+      // Only support workers get an app join code; everyone else sets up on
+      // the website from the emailed link.
       const codeHint = result.short_code
-        ? ` Mobile code: ${result.short_code}.`
+        ? ` In the CareCliQ app they can use join code ${result.short_code} instead.`
         : "";
       toast({
         title: translate("team.toast.inviteSent"),

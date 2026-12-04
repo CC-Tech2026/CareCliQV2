@@ -22,6 +22,7 @@ import secrets
 import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+from typing import Optional
 
 import uuid
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
@@ -154,6 +155,23 @@ class InviteRequestBody(BaseModel):
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+# Only support workers use the CareCliQ app, so only their invitations get a
+# 6-digit join code. Everyone else (coordinators, directors, practice
+# coordinators) sets up on the website from the emailed link. A code is also
+# the weak way in (a hit returns the invitation's token), so office
+# invitations, which open the most, never have one.
+APP_JOIN_ROLES = frozenset({"support_worker"})
+
+
+def uses_join_code(role: Optional[str]) -> bool:
+    return role in APP_JOIN_ROLES
+
+
+def join_code_for(supabase, role: Optional[str]) -> Optional[str]:
+    """A 6-digit app join code for a support worker's invitation, else None."""
+    return _generate_short_code(supabase) if uses_join_code(role) else None
+
 
 def _generate_short_code(supabase) -> str:
     """Return a unique 6-digit join code for pending invites."""
@@ -317,7 +335,7 @@ def issue_invitation(
                 )
             supabase.table("invitations").delete().eq("id", ex["id"]).execute()
 
-        short_code = _generate_short_code(supabase)
+        short_code = join_code_for(supabase, role)
         result = supabase.table("invitations").insert({
             "organization_id": org_id,
             "invited_by": invited_by,
@@ -500,7 +518,7 @@ async def get_invite_link(invite_id: str, request: Request, current_user: dict =
 
     return {
         "invite_url": f"{settings.frontend_base_url.rstrip('/')}/accept-invite?token={invite['token']}",
-        "short_code": invite.get("short_code"),
+        "short_code": invite.get("short_code") if uses_join_code(invite.get("role")) else None,
         "email": invite["email"],
         "expires_at": invite["expires_at"],
     }
@@ -771,6 +789,13 @@ async def lookup_invite_code(code: str, request: Request):
         invite = result.data[0]
         if _parse_iso(invite["expires_at"]) < _now_utc():
             raise HTTPException(status_code=410, detail="This invitation has expired")
+        if not uses_join_code(invite.get("role")):
+            # An office invitation from before codes were workers-only: never
+            # hand its token out for a 6-digit code; send them to the link.
+            raise HTTPException(
+                status_code=403,
+                detail="This invitation is for the CareCliQ website, not the app. Open the link in your invitation email on a computer or tablet to set up your account.",
+            )
 
         org_name = None
         try:

@@ -467,12 +467,12 @@ def preview_staff(organization_id: str, records: list[dict[str, Any]]) -> list[d
 def _send_invitation(
     db: Any, organization_id: str, invited_by: Optional[str], email: str, role: str, branding: dict[str, Any],
 ) -> None:
-    from ..api.invitations import _generate_short_code
+    from ..api.invitations import join_code_for
     from ..core.config import settings
     from .email_service import queue_invitation_email
 
     token = secrets.token_hex(32)
-    short_code = _generate_short_code(db)
+    short_code = join_code_for(db, role)
     db.table("invitations").insert({
         "organization_id": organization_id,
         "invited_by": invited_by,

@@ -531,13 +531,12 @@ def _has_founding_invite(org_id: str) -> bool:
 def _send_founding_md_invite(*, org_id: str, email: str, organization_name: str) -> None:
     import secrets as _secrets
 
-    from ..api.invitations import _generate_short_code
     from .email_service import queue_founding_welcome_email
 
     supabase = get_supabase_admin()
     token = _secrets.token_hex(32)
     expires_at = (datetime.now(timezone.utc) + timedelta(days=7)).isoformat()
-    short_code = _generate_short_code(supabase)
+    short_code = None  # a director sets up on the website; app join codes are for support workers
 
     supabase.table("invitations").insert({
         "organization_id": org_id,

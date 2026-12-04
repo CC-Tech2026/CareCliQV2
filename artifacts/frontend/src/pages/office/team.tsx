@@ -104,7 +104,7 @@ function InvitePanel({ onDone, requireReAuth }: { onDone: () => void; requireReA
             <p className="text-[13px] font-semibold">Invitation sent to {sent.email}</p>
             {sent.short_code && (
               <p className="mt-1 text-[12.5px]">
-                On a phone they can use this code instead: <span className="font-mono font-bold tracking-wider">{sent.short_code}</span>
+                In the CareCliQ app they can use this join code instead: <span className="font-mono font-bold tracking-wider">{sent.short_code}</span>
               </p>
             )}
           </div>

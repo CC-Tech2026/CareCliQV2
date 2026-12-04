@@ -97,7 +97,6 @@ async def list_provider_invitations(current_user: dict = Depends(get_current_use
 @router.post("/provider-invitations", status_code=201)
 async def create_provider_account(body: ProviderAccountCreate, current_user: dict = Depends(get_current_user)):
     _require_super_admin(current_user)
-    from .invitations import _generate_short_code
     supabase = get_supabase_admin()
     email = str(body.email).lower()
     try:
@@ -113,7 +112,7 @@ async def create_provider_account(body: ProviderAccountCreate, current_user: dic
             invite = supabase.table("invitations").insert({
                 "organization_id": org["organization_id"], "email": email,
                 "role": "managing_director", "invited_by": None,
-                "token": secrets.token_hex(32), "short_code": _generate_short_code(supabase),
+                "token": secrets.token_hex(32), "short_code": None,  # directors set up on the website
                 "expires_at": (datetime.now(timezone.utc) + timedelta(days=7)).isoformat(),
             }).execute().data[0]
         except Exception:
