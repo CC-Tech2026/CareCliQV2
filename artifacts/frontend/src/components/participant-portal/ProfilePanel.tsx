@@ -1,14 +1,8 @@
-import { ChevronDown } from "lucide-react";
 import { useViewingParticipant } from "@/components/participant-portal/ParticipantPortalContext";
 import { ProfileAvatar } from "@/components/participant-portal/ProfileAvatar";
 import { usePortalOverview } from "@/components/participant-portal/usePortalOverview";
 import { GENDER_OPTIONS, PRONOUN_OPTIONS, intakeOptionLabel } from "@/services/participantIntakeService";
 
-const SURFACE = "var(--cc-surface)";
-const TEXT = "var(--cc-text)";
-const MUTED = "var(--cc-muted)";
-const BORDER = "var(--cc-border)";
-const CHIP_BG = "var(--cc-soft)";
 
 const FUNDING_LABELS: Record<string, string> = {
   ndia_managed: "NDIA-managed",
@@ -25,34 +19,28 @@ function formatDate(value?: string | null) {
   return new Date(value).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
 }
 
-function Section({ title, children, defaultOpen = true }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
+function Section({ title, children }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
   return (
-    <details open={defaultOpen} className="group border-t pt-5" style={{ borderColor: BORDER }}>
-      <summary
-        className="flex cursor-pointer list-none items-center gap-2 text-[15px] font-black [&::-webkit-details-marker]:hidden"
-        style={{ color: TEXT }}
-      >
-        <ChevronDown size={16} className="-rotate-90 transition-transform group-open:rotate-0" style={{ color: MUTED }} />
-        {title}
-      </summary>
-      <div className="mt-4 space-y-3.5 pb-1">{children}</div>
-    </details>
+    <section className="break-inside-avoid border-t border-cc-border py-5">
+      <h2 className="mb-3 text-sm font-semibold text-cc-text" style={{ fontFamily: "var(--app-font-display)" }}>{title}</h2>
+      <dl className="space-y-2.5">{children}</dl>
+    </section>
   );
 }
 
 function Row({ label, value }: { label: string; value?: React.ReactNode }) {
   if (value === undefined || value === null || value === "") return null;
   return (
-    <div className="grid grid-cols-[104px_1fr] gap-3 text-[14px] leading-relaxed sm:grid-cols-[120px_1fr]">
-      <span style={{ color: MUTED }}>{label}</span>
-      <span className="min-w-0 break-words font-semibold" style={{ color: TEXT }}>{value}</span>
+    <div className="grid grid-cols-[120px_1fr] gap-3 text-sm sm:grid-cols-[150px_1fr]">
+      <dt className="text-cc-muted">{label}</dt>
+      <dd className="min-w-0 break-words font-medium text-cc-text">{value}</dd>
     </div>
   );
 }
 
 /**
- * The participant's full profile from intake — the left column of every
- * portal tab. Reads the same allowlisted overview data as the Overview page.
+ * The participant's full profile from intake (the My details page). Reads the
+ * same allowlisted overview data as the Home page.
  */
 export function ProfilePanel() {
   const { participantId, participants, current } = useViewingParticipant();
@@ -60,13 +48,13 @@ export function ProfilePanel() {
 
   if (error) {
     return (
-      <div className="rounded-2xl border p-6" style={{ background: SURFACE, borderColor: BORDER }}>
-        <p className="text-[14px]" style={{ color: MUTED }}>{error}</p>
+      <div className="rounded-xl border border-cc-border bg-cc-surface p-5">
+        <p className="text-sm text-cc-muted">{error}</p>
       </div>
     );
   }
   if (!data) {
-    return <div className="h-[520px] animate-pulse rounded-2xl" style={{ background: CHIP_BG }} />;
+    return <div className="h-[420px] animate-pulse rounded-xl bg-cc-soft" />;
   }
 
   const p = data.profile;
@@ -88,23 +76,25 @@ export function ProfilePanel() {
   const index = participants && current ? participants.indexOf(current) : 0;
 
   return (
-    <div className="space-y-5 rounded-2xl border p-6" style={{ background: SURFACE, borderColor: BORDER }}>
-      <div className="flex items-center gap-4 pb-1">
+    <div className="rounded-xl border border-cc-border bg-cc-surface px-5 pt-5 sm:px-6">
+      <div className="flex items-center gap-4 pb-5">
         {current && (
           <ProfileAvatar
             participant={{ ...current, profile_photo_url: p.profile_photo_url ?? current.profile_photo_url }}
             index={index}
-            size={72}
+            size={56}
+            className="!rounded-full"
           />
         )}
         <div className="min-w-0">
-          <h1 className="text-[24px] font-black leading-tight" style={{ color: TEXT, fontFamily: "var(--app-font-display)" }}>{p.full_name}</h1>
+          <h1 className="text-xl font-semibold leading-tight text-cc-text" style={{ fontFamily: "var(--app-font-display)" }}>{p.full_name}</h1>
           {p.active_since && (
-            <p className="mt-1 text-[13px]" style={{ color: MUTED }}>Supported since {formatDate(p.active_since)}</p>
+            <p className="mt-0.5 text-sm text-cc-muted">{p.ndis_number ? `NDIS ${p.ndis_number} · ` : ""}Supported since {formatDate(p.active_since)}</p>
           )}
         </div>
       </div>
 
+      <div className="gap-x-12 lg:columns-2">
       <Section title="Personal details">
         <Row label="Preferred name" value={p.preferred_name || intake.preferred_name} />
         <Row label="Pronouns" value={intakeOptionLabel(PRONOUN_OPTIONS, intake.pronouns)} />
@@ -152,9 +142,9 @@ export function ProfilePanel() {
 
       {(intake.presenting_needs?.length ?? 0) > 0 && (
         <Section title="Support needs">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-1.5">
             {intake.presenting_needs!.map((need) => (
-              <span key={need} className="rounded-lg px-3 py-1.5 text-[13px] font-bold" style={{ background: CHIP_BG, color: TEXT }}>
+              <span key={need} className="rounded-md bg-cc-soft px-2.5 py-1 text-[13px] font-medium text-cc-text">
                 {need}
               </span>
             ))}
@@ -168,9 +158,9 @@ export function ProfilePanel() {
           <Row label="Interests" value={p.interests} />
           <Row label="Daily routine" value={p.daily_routine} />
           {activities.length > 0 && (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5">
               {activities.map((a) => (
-                <span key={a} className="rounded-lg px-3 py-1.5 text-[13px] font-bold" style={{ background: CHIP_BG, color: TEXT }}>
+                <span key={a} className="rounded-md bg-cc-soft px-2.5 py-1 text-[13px] font-medium text-cc-text">
                   {a}
                 </span>
               ))}
@@ -178,6 +168,7 @@ export function ProfilePanel() {
           )}
         </Section>
       )}
+      </div>
     </div>
   );
 }

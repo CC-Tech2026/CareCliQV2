@@ -9,8 +9,6 @@ const MUTED = "var(--cc-muted)";
 const BORDER = "var(--cc-border)";
 const SURFACE = "var(--cc-surface)";
 const SOFT = "var(--cc-soft)";
-const PLUM = "var(--cc-plum)";
-const PLUM_SOFT = "var(--cc-plum-soft)";
 // Purple is the brand's headline-emphasis colour (see --auth-accent on sign-in).
 const ACCENT = "var(--cc-brand-purple)";
 const GREEN = "var(--cc-green)";
@@ -82,7 +80,7 @@ function PersonAvatar({ name, photo, size }: { name: string; photo?: string | nu
   ) : (
     <span
       aria-hidden="true"
-      className="flex shrink-0 items-center justify-center rounded-full font-black"
+      className="flex shrink-0 items-center justify-center rounded-full font-semibold"
       style={{ width: size, height: size, background: SOFT, color: TEXT, fontSize: Math.round(size * 0.34) }}
     >
       {getInitials(name || "?")}
@@ -93,7 +91,7 @@ function PersonAvatar({ name, photo, size }: { name: string; photo?: string | nu
 function SectionTitle({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
   return (
     <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-      <h2 className="text-[17px] font-black" style={{ color: TEXT }}>{children}</h2>
+      <h2 className="text-base font-semibold" style={{ color: TEXT, fontFamily: "var(--app-font-display)" }}>{children}</h2>
       {aside}
     </div>
   );
@@ -126,15 +124,15 @@ export function PortalGreeting({
 
   return (
     <header>
-      <h1 className="text-[26px] font-black leading-tight sm:text-[30px]" style={{ color: TEXT, fontFamily: "var(--app-font-display)" }}>
-        Good {partOfDay}, <span style={{ color: ACCENT }}>{firstName(viewerName) || "there"}</span>
+      <h1 className="text-2xl font-semibold leading-tight tracking-tight" style={{ color: TEXT, fontFamily: "var(--app-font-display)" }}>
+        Good {partOfDay}, {firstName(viewerName) || "there"}
       </h1>
       {!isSelf && (
-        <p className="mt-2 inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide" style={{ background: PLUM_SOFT, color: PLUM }}>
+        <p className="mt-2 inline-flex rounded-md px-2 py-0.5 text-xs font-medium" style={{ background: SOFT, color: TEXT }}>
           Viewing {firstName(participantName)}'s portal
         </p>
       )}
-      <p className="mt-1.5 text-[15px] sm:text-[16px]" style={{ color: MUTED }}>{summary}</p>
+      <p className="mt-1 text-sm" style={{ color: MUTED }}>{summary}</p>
     </header>
   );
 }
@@ -149,7 +147,7 @@ export function AttentionRow({ invoices }: { invoices: ParticipantInvoice[] | nu
   return (
     <Link
       href="/participant-portal/invoices"
-      className="flex items-center gap-3 rounded-2xl border px-4 py-3.5 outline-none transition-colors hover:brightness-[0.98] focus-visible:ring-2"
+      className="flex items-center gap-3 rounded-xl border px-4 py-3 outline-none transition-colors hover:brightness-[0.98] focus-visible:ring-2"
       style={{ borderColor: AMBER, background: AMBER_SOFT, color: AMBER }}
     >
       <TriangleAlert size={18} className="shrink-0" />
@@ -167,13 +165,13 @@ export function AttentionRow({ invoices }: { invoices: ParticipantInvoice[] | nu
 export function NextVisitCard({ next, moreCount, team }: { next?: ParticipantShift; moreCount: number; team: TeamMember[] }) {
   if (!next) {
     return (
-      <section className="flex items-center gap-4 rounded-2xl border p-5 sm:p-6" style={{ background: SURFACE, borderColor: BORDER }}>
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full" style={{ background: SOFT }}>
-          <CalendarDays size={22} style={{ color: MUTED }} />
+      <section className="flex items-center gap-4 rounded-xl border p-5" style={{ background: SURFACE, borderColor: BORDER }}>
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full" style={{ background: SOFT }}>
+          <CalendarDays size={18} style={{ color: MUTED }} />
         </span>
         <div>
-          <h2 className="text-[17px] font-black" style={{ color: TEXT }}>No visits booked yet</h2>
-          <p className="mt-0.5 text-[14px]" style={{ color: MUTED }}>When your provider books support, it will show up here.</p>
+          <h2 className="text-sm font-semibold" style={{ color: TEXT }}>No visits booked yet</h2>
+          <p className="mt-0.5 text-sm" style={{ color: MUTED }}>When your provider books support, it will show up here.</p>
         </div>
       </section>
     );
@@ -186,12 +184,12 @@ export function NextVisitCard({ next, moreCount, team }: { next?: ParticipantShi
   const length = duration(next.scheduled_start, next.scheduled_end);
 
   return (
-    <section className="rounded-2xl border" style={{ background: SURFACE, borderColor: BORDER }} aria-label="Next visit">
-      <div className="p-5 sm:p-6">
+    <section className="rounded-xl border" style={{ background: SURFACE, borderColor: BORDER }} aria-label="Next visit">
+      <div className="p-5">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-[13px] font-bold" style={{ color: MUTED }}>Next visit</p>
-          <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-bold" style={{ background: PLUM_SOFT, color: PLUM }}>
-            {now && <span className="h-2 w-2 animate-pulse rounded-full" style={{ background: PLUM }} />}
+          <p className="text-xs font-medium" style={{ color: MUTED }}>Next visit</p>
+          <span className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-semibold" style={{ background: SOFT, color: TEXT }}>
+            {now && <span className="h-2 w-2 animate-pulse rounded-full" style={{ background: "var(--viz-good)" }} />}
             {when}
           </span>
         </div>
@@ -199,14 +197,14 @@ export function NextVisitCard({ next, moreCount, team }: { next?: ParticipantShi
         <div className="mt-4 flex items-start gap-4">
           <PersonAvatar name={next.worker_name ?? ""} photo={member?.profile_photo_url} size={56} />
           <div className="min-w-0">
-            <p className="text-[20px] font-black leading-tight sm:text-[22px]" style={{ color: TEXT }}>{longDay(next.scheduled_start)}</p>
-            <p className="mt-1 text-[15px] font-semibold" style={{ color: TEXT }}>
+            <p className="text-lg font-semibold leading-tight" style={{ color: TEXT, fontFamily: "var(--app-font-display)" }}>{longDay(next.scheduled_start)}</p>
+            <p className="mt-1 text-sm font-medium" style={{ color: TEXT }}>
               {formatTime(next.scheduled_start)} to {formatTime(next.scheduled_end)}
               {length && <span className="font-normal" style={{ color: MUTED }}> · {length}</span>}
             </p>
             {next.worker_name && (
-              <p className="mt-0.5 text-[14px]" style={{ color: MUTED }}>
-                with <span className="font-bold" style={{ color: TEXT }}>{next.worker_name}</span>
+              <p className="mt-0.5 text-sm" style={{ color: MUTED }}>
+                with <span className="font-semibold" style={{ color: TEXT }}>{next.worker_name}</span>
                 {member?.role_label ? `, ${member.role_label.toLowerCase()}` : ""}
               </p>
             )}
@@ -214,12 +212,12 @@ export function NextVisitCard({ next, moreCount, team }: { next?: ParticipantShi
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t px-5 py-3.5 sm:px-6" style={{ borderColor: BORDER }}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t px-5 py-2.5" style={{ borderColor: BORDER }}>
         <p className="text-[13px]" style={{ color: MUTED }}>
           {moreCount > 0 ? `${moreCount} more ${moreCount === 1 ? "visit" : "visits"} booked after this` : "Nothing else booked yet"}
         </p>
-        <Link href="/participant-portal/schedule" className="inline-flex min-h-10 items-center gap-1.5 text-[14px] font-bold" style={{ color: PLUM }}>
-          Full schedule <ArrowRight size={15} />
+        <Link href="/participant-portal/schedule" className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold hover:underline" style={{ color: TEXT }}>
+          Full schedule <ArrowRight size={14} />
         </Link>
       </div>
     </section>
@@ -252,7 +250,7 @@ export function WeekStrip({ shifts }: { shifts: ParticipantShift[] | null }) {
       >
         This week
       </SectionTitle>
-      <ol className="grid grid-cols-7 gap-1.5 sm:gap-2">
+      <ol className="grid grid-cols-7 gap-px overflow-hidden rounded-xl border" style={{ background: BORDER, borderColor: BORDER }}>
         {days.map((d) => {
           const visits = visitsOn(d);
           const isToday = d.getTime() === today.getTime();
@@ -266,18 +264,14 @@ export function WeekStrip({ shifts }: { shifts: ParticipantShift[] | null }) {
             <li
               key={d.toISOString()}
               aria-label={label}
-              className="flex min-h-[104px] flex-col items-center rounded-xl border px-1 py-2.5 sm:min-h-[116px] sm:px-2"
-              style={{
-                background: SURFACE,
-                borderColor: isToday ? PLUM : BORDER,
-                boxShadow: isToday ? `inset 0 0 0 1px ${PLUM}` : undefined,
-                opacity: isPast ? 0.75 : 1,
-              }}
+              className="relative flex min-h-[96px] flex-col items-center px-1 py-2.5 sm:min-h-[108px] sm:px-2"
+              style={{ background: isToday ? "var(--cc-today-col)" : SURFACE }}
             >
-              <span className="text-[12px] font-bold" style={{ color: isToday ? PLUM : MUTED }}>
+              {isToday && <span aria-hidden className="absolute inset-x-0 top-0 h-[3px]" style={{ background: ACCENT }} />}
+              <span className="text-xs font-medium" style={{ color: isToday ? ACCENT : MUTED }}>
                 {d.toLocaleDateString("en-AU", { weekday: "short" })}
               </span>
-              <span className="text-[19px] font-black leading-tight sm:text-[22px]" style={{ color: TEXT }}>{d.getDate()}</span>
+              <span className="text-lg font-semibold leading-tight tabular-nums sm:text-xl" style={{ color: isPast ? MUTED : TEXT }}>{d.getDate()}</span>
               <span className="mt-auto flex w-full flex-col items-center gap-1 pt-2">
                 {visits.slice(0, 2).map((v) => {
                   const done = v.status === "completed";
@@ -285,10 +279,11 @@ export function WeekStrip({ shifts }: { shifts: ParticipantShift[] | null }) {
                   return (
                     <span
                       key={v.id}
-                      className={`flex w-full items-center justify-center gap-0.5 truncate rounded-md px-0.5 py-0.5 text-[11px] font-bold sm:text-[12px] ${cancelled ? "line-through" : ""}`}
+                      title={cancelled ? "Cancelled" : done ? "Done" : "Booked"}
+                      className={`flex w-full items-center justify-center gap-0.5 truncate rounded-md px-0.5 py-0.5 text-[11px] font-semibold sm:text-xs ${cancelled ? "line-through" : ""}`}
                       style={{
-                        background: done || cancelled ? SOFT : PLUM_SOFT,
-                        color: done ? GREEN : cancelled ? MUTED : PLUM,
+                        background: cancelled ? "transparent" : done ? "var(--cc-status-success-bg)" : "var(--cc-brand-purple-soft)",
+                        color: done ? GREEN : cancelled ? MUTED : ACCENT,
                       }}
                     >
                       {done && <Check size={11} className="hidden shrink-0 sm:block" />}
@@ -297,7 +292,7 @@ export function WeekStrip({ shifts }: { shifts: ParticipantShift[] | null }) {
                   );
                 })}
                 {visits.length > 2 && (
-                  <span className="text-[11px] font-bold" style={{ color: MUTED }}>+{visits.length - 2}</span>
+                  <span className="text-[11px] font-semibold" style={{ color: MUTED }}>+{visits.length - 2}</span>
                 )}
               </span>
             </li>
@@ -315,25 +310,25 @@ export function SupportTeam({ team, upcoming }: { team: TeamMember[]; upcoming: 
     <section>
       <SectionTitle>Your support team</SectionTitle>
       {team.length === 0 ? (
-        <p className="rounded-2xl border p-5 text-[14px]" style={{ background: SURFACE, borderColor: BORDER, color: MUTED }}>
+        <p className="rounded-xl border p-5 text-sm" style={{ background: SURFACE, borderColor: BORDER, color: MUTED }}>
           Your provider will let you know who's supporting you.
         </p>
       ) : (
-        <ul className="divide-y divide-[var(--cc-border)] rounded-2xl border" style={{ background: SURFACE, borderColor: BORDER }}>
+        <ul className="divide-y divide-[var(--cc-border)] rounded-xl border" style={{ background: SURFACE, borderColor: BORDER }}>
           {team.map((m) => {
             const next = upcoming.find((s) => memberFor(s, [m]));
             return (
-              <li key={m.id} className="flex items-center gap-3 px-4 py-3.5 sm:px-5">
-                <PersonAvatar name={m.full_name ?? ""} photo={m.profile_photo_url} size={48} />
+              <li key={m.id} className="flex items-center gap-3 px-4 py-3">
+                <PersonAvatar name={m.full_name ?? ""} photo={m.profile_photo_url} size={40} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[15px] font-bold" style={{ color: TEXT }}>{m.full_name}</p>
+                  <p className="truncate text-sm font-semibold" style={{ color: TEXT }}>{m.full_name}</p>
                   <p className="text-[13px]" style={{ color: MUTED }}>
                     {m.role_label}
                     {next ? ` · Next visit ${dayPhrase(next.scheduled_start).replace(/^on /, "")}` : ""}
                   </p>
                 </div>
                 {m.is_assigned && (
-                  <span className="hidden shrink-0 rounded-lg px-2.5 py-1 text-[12px] font-bold sm:inline" style={{ background: SOFT, color: TEXT }}>
+                  <span className="hidden shrink-0 rounded-md px-2 py-0.5 text-xs font-medium sm:inline" style={{ background: SOFT, color: TEXT }}>
                     Main support worker
                   </span>
                 )}
@@ -352,16 +347,16 @@ function PaperworkLink({ href, icon: Icon, title, children }: { href: string; ic
   return (
     <Link
       href={href}
-      className="flex items-start gap-3 px-4 py-4 outline-none transition-colors hover:bg-[var(--cc-soft)] focus-visible:ring-2 sm:px-5"
+      className="flex items-start gap-3 px-4 py-3.5 outline-none transition-colors hover:bg-[var(--cc-soft)] focus-visible:ring-2"
     >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: SOFT }}>
-        <Icon size={19} style={{ color: MUTED }} />
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg" style={{ background: SOFT }}>
+        <Icon size={17} style={{ color: MUTED }} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-bold" style={{ color: TEXT }}>{title}</span>
+        <span className="block text-sm font-semibold" style={{ color: TEXT }}>{title}</span>
         {children}
       </span>
-      <ArrowRight size={16} className="mt-1 shrink-0" style={{ color: PLUM }} />
+      <ArrowRight size={15} className="mt-1 shrink-0" style={{ color: MUTED }} />
     </Link>
   );
 }
@@ -383,7 +378,7 @@ export function PlanAndPaperwork({ pinned }: { pinned: PortalOverview["pinned"] 
       <>
         <span className="block text-[13px]" style={{ color: MUTED }}>Ends {formatDate(plan.plan_end)} · {left}</span>
         <span
-          className="mt-2.5 block h-2 overflow-hidden rounded-full"
+          className="mt-2.5 block h-1.5 overflow-hidden rounded-full"
           style={{ background: SOFT }}
           role="progressbar"
           aria-label="How far through the plan"
@@ -391,7 +386,7 @@ export function PlanAndPaperwork({ pinned }: { pinned: PortalOverview["pinned"] 
           aria-valuemin={0}
           aria-valuemax={100}
         >
-          <span className="block h-full rounded-full" style={{ width: `${pct}%`, background: TEXT }} />
+          <span className="block h-full rounded-full" style={{ width: `${pct}%`, background: "var(--viz-1)" }} />
         </span>
         {daysLeft <= 90 && (
           <span className="mt-2 block text-[13px] font-semibold" style={{ color: AMBER }}>
@@ -405,7 +400,7 @@ export function PlanAndPaperwork({ pinned }: { pinned: PortalOverview["pinned"] 
   return (
     <section>
       <SectionTitle>Your plan and paperwork</SectionTitle>
-      <div className="divide-y divide-[var(--cc-border)] overflow-hidden rounded-2xl border" style={{ background: SURFACE, borderColor: BORDER }}>
+      <div className="divide-y divide-[var(--cc-border)] overflow-hidden rounded-xl border" style={{ background: SURFACE, borderColor: BORDER }}>
         <PaperworkLink href="/participant-portal/plan" icon={NotebookTabs} title="NDIS plan, budgets and goals">
           {planBody}
         </PaperworkLink>

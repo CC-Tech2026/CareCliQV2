@@ -61,13 +61,13 @@ function ActionButton({ label, children, ...props }: { label: string; children: 
 function DocumentCard({ row }: { row: DocumentRow }) {
   const Icon = row.icon;
   return (
-    <li className="grid grid-cols-[auto_1fr_auto] items-center gap-4 px-4 py-4 sm:grid-cols-[auto_1fr_220px_auto] sm:px-5">
-      <span className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ background: "var(--cc-soft)" }}>
-        <Icon size={20} style={{ color: MUTED }} />
+    <li className="grid grid-cols-[auto_1fr_auto] items-center gap-3 px-4 py-3 sm:grid-cols-[auto_1fr_220px_auto] sm:gap-4 sm:px-5">
+      <span className="flex h-9 w-9 items-center justify-center rounded-lg" style={{ background: "var(--cc-soft)" }}>
+        <Icon size={17} style={{ color: MUTED }} />
       </span>
 
       <div className="min-w-0">
-        <p className="text-[15px] font-black" style={{ color: TEXT }}>{row.name}</p>
+        <p className="text-sm font-semibold" style={{ color: TEXT }}>{row.name}</p>
         <p className="text-[13px]" style={{ color: MUTED }}>
           {row.type}{row.status ? ` · ${row.status.charAt(0).toUpperCase()}${row.status.slice(1)}` : ""}
           {/* Phones: the date folds under the name. */}
@@ -75,7 +75,7 @@ function DocumentCard({ row }: { row: DocumentRow }) {
         </p>
       </div>
 
-      <p className="hidden text-[13px] font-semibold sm:block" style={{ color: TEXT }}>{row.date}</p>
+      <p className="hidden text-[13px] sm:block" style={{ color: MUTED }}>{row.date}</p>
 
       <div className="flex items-center gap-1" style={{ color: PLUM }}>
         {row.file && (
@@ -94,7 +94,7 @@ function DocumentCard({ row }: { row: DocumentRow }) {
           </ActionButton>
         )}
         {!row.file && !row.view && (
-          <span className="rounded-lg px-2.5 py-1 text-[12px] font-bold" style={{ background: "var(--cc-soft)", color: MUTED }}>On file</span>
+          <span className="rounded-md px-2 py-0.5 text-xs font-medium" style={{ background: "var(--cc-soft)", color: MUTED }}>On file</span>
         )}
       </div>
     </li>
@@ -152,7 +152,7 @@ export default function ParticipantDocumentsPage() {
   if (plan?.available) {
     rows.push({
       key: "ndis-plan",
-      name: "NDIS Plan",
+      name: "NDIS plan",
       type: "Dates, funding, budgets & goals",
       date: `${formatDate(plan.plan_start)} to ${formatDate(plan.plan_end)}`,
       icon: NotebookTabs,
@@ -166,12 +166,12 @@ export default function ParticipantDocumentsPage() {
     <ParticipantPortalShell>
       <div className="space-y-6">
         <div>
-          <h1 className="text-xl font-black" style={{ color: TEXT, fontFamily: "var(--app-font-display)" }}>Documents</h1>
-          <p className="mt-1 text-[14px]" style={{ color: MUTED }}>Everything on file for your supports.</p>
+          <h1 className="text-xl font-semibold" style={{ color: TEXT, fontFamily: "var(--app-font-display)" }}>Documents</h1>
+          <p className="mt-1 text-sm" style={{ color: MUTED }}>Everything on file for your supports.</p>
         </div>
 
         {loadError && (
-          <div className="flex items-center gap-2 rounded-2xl border p-4" style={{ borderColor: AMBER, background: AMBER_SOFT }}>
+          <div className="flex items-center gap-2 rounded-xl border p-4" style={{ borderColor: AMBER, background: AMBER_SOFT }}>
             <AlertTriangle size={15} style={{ color: AMBER }} className="shrink-0" />
             <p className="text-[12px] font-bold" style={{ color: AMBER }}>Couldn't load your service agreement: {loadError}</p>
           </div>
@@ -180,15 +180,15 @@ export default function ParticipantDocumentsPage() {
         {loading ? (
           <div className="space-y-3">
             {[0, 1].map((i) => (
-              <div key={i} className="h-20 animate-pulse rounded-2xl" style={{ background: "var(--cc-soft)" }} />
+              <div key={i} className="h-20 animate-pulse rounded-xl" style={{ background: "var(--cc-soft)" }} />
             ))}
           </div>
         ) : rows.length === 0 ? (
-          <p className="rounded-2xl border border-dashed p-8 text-center text-[14px]" style={{ borderColor: BORDER, color: MUTED }}>
+          <p className="rounded-xl border border-dashed p-8 text-center text-sm" style={{ borderColor: BORDER, color: MUTED }}>
             No documents on file yet.
           </p>
         ) : (
-          <ul className="divide-y divide-[var(--cc-border)] rounded-2xl border" style={{ borderColor: BORDER, background: SURFACE }}>
+          <ul className="divide-y divide-[var(--cc-border)] overflow-hidden rounded-xl border" style={{ borderColor: BORDER, background: SURFACE }}>
             {rows.map((row) => <DocumentCard key={row.key} row={row} />)}
           </ul>
         )}

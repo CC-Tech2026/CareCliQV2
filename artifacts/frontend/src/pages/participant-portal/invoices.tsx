@@ -51,10 +51,16 @@ const money = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD
 function StatusPill({ status }: { status: string }) {
   const b = BUCKETS[bucketOf(status)];
   return (
-    <span className="inline-flex rounded-lg px-2.5 py-1 text-[11px] font-black" style={{ background: b.tint, color: b.accent }}>
-      {bucketOf(status) === "awaiting" ? "Awaiting payment" : b.label}
+    <span className="inline-flex items-center gap-1.5 text-xs font-medium" style={{ color: TEXT }}>
+      <span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: b.accent }} />
+      {b.label}
     </span>
   );
+}
+
+function period(inv: ParticipantInvoice) {
+  if (!inv.period_start && !inv.period_end) return "Not stated";
+  return `${formatShortDate(inv.period_start)} to ${formatDate(inv.period_end)}`;
 }
 
 function DownloadButton({ busy, label, onClick }: { busy: boolean; label: string; onClick: () => void }) {
@@ -136,57 +142,50 @@ export default function ParticipantInvoicesPage() {
     <ParticipantPortalShell>
       <div className="space-y-6">
         <div>
-          <h1 className="text-xl font-black" style={{ color: TEXT, fontFamily: "var(--app-font-display)" }}>Invoices</h1>
-          <p className="mt-1 text-[14px]" style={{ color: MUTED }}>Billing for the supports you've received.</p>
+          <h1 className="text-xl font-semibold" style={{ color: TEXT, fontFamily: "var(--app-font-display)" }}>Invoices</h1>
+          <p className="mt-1 text-sm" style={{ color: MUTED }}>Billing for the supports you've received.</p>
         </div>
 
         {loadError && (
-          <div className="flex items-center gap-2 rounded-2xl border p-4" style={{ borderColor: AMBER, background: AMBER_SOFT }}>
+          <div className="flex items-center gap-2 rounded-xl border p-4" style={{ borderColor: AMBER, background: AMBER_SOFT }}>
             <AlertTriangle size={15} style={{ color: AMBER }} className="shrink-0" />
             <p className="text-[12px] font-bold" style={{ color: AMBER }}>Couldn't load invoices: {loadError}</p>
           </div>
         )}
 
         {/* ── Summary strip ─────────────────────────────────────── */}
-        <div
-          className="grid divide-y divide-[var(--cc-border)] rounded-2xl border sm:grid-cols-3 sm:divide-x sm:divide-y-0"
-          style={{ borderColor: BORDER, background: SURFACE }}
-        >
+        <ul className="grid grid-cols-3 gap-px overflow-hidden rounded-xl border" style={{ borderColor: BORDER, background: BORDER }}>
           {(Object.keys(BUCKETS) as Bucket[]).map((key) => {
             const b = BUCKETS[key];
-            const Icon = b.icon;
+            const t = totals[key];
             return (
-              <div key={key} className="flex items-center gap-3 px-5 py-4">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: b.tint, color: b.accent }}>
-                  <Icon size={18} />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[13px] font-bold" style={{ color: MUTED }}>{b.label}</p>
-                  <p className="text-[15px] font-black leading-tight" style={{ color: TEXT }}>
-                    {invoices === null ? "..." : totals[key].count === 0 ? "None" : money.format(totals[key].amount)}
-                    {invoices !== null && totals[key].count > 0 && (
-                      <span className="ml-1.5 text-[13px] font-semibold" style={{ color: MUTED }}>
-                        {totals[key].count} {totals[key].count === 1 ? "invoice" : "invoices"}
-                      </span>
-                    )}
-                  </p>
-                </div>
-              </div>
+              <li key={key} className="px-4 py-3.5 sm:px-5" style={{ background: SURFACE }}>
+                <p className="flex items-center gap-1.5 text-xs font-medium" style={{ color: MUTED }}>
+                  <span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: b.accent }} />
+                  {b.label}
+                </p>
+                <p className="mt-1 text-lg font-semibold tabular-nums leading-tight sm:text-xl" style={{ color: TEXT }}>
+                  {invoices === null ? "..." : money.format(t.amount)}
+                </p>
+                <p className="mt-0.5 text-xs" style={{ color: key === "overdue" && t.count > 0 ? b.accent : MUTED }}>
+                  {invoices === null ? "" : t.count === 0 ? "None" : `${t.count} ${t.count === 1 ? "invoice" : "invoices"}`}
+                </p>
+              </li>
             );
           })}
-        </div>
+        </ul>
 
         {/* ── Invoice list ──────────────────────────────────────── */}
-        <section className="rounded-2xl border p-4 sm:p-6" style={{ borderColor: BORDER, background: SURFACE }}>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-[16px] font-black" style={{ color: TEXT }}>All invoices</h2>
+        <section className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-semibold" style={{ color: TEXT, fontFamily: "var(--app-font-display)" }}>All invoices</h2>
             {invoices && invoices.length > 0 && (
               <button
                 type="button"
                 onClick={downloadAll}
                 disabled={zipping}
-                className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-bold transition-colors hover:bg-black/5 disabled:opacity-60"
-                style={{ borderColor: BORDER, color: PLUM }}
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-[13px] font-semibold transition-colors hover:bg-[var(--cc-soft)] disabled:opacity-60 md:min-h-8"
+                style={{ borderColor: BORDER, color: TEXT, background: SURFACE }}
               >
                 {zipping ? <Loader2 size={15} className="animate-spin" /> : <FileArchive size={15} />}
                 {zipping ? "Preparing zip…" : "Download all (.zip)"}
@@ -195,36 +194,34 @@ export default function ParticipantInvoicesPage() {
           </div>
 
           {invoices === null ? (
-            <div className="space-y-3">
+            <div className="space-y-2 rounded-xl border p-4" style={{ borderColor: BORDER, background: SURFACE }}>
               {[0, 1, 2].map((i) => <div key={i} className="h-10 animate-pulse rounded-lg" style={{ background: SOFT }} />)}
             </div>
           ) : invoices.length === 0 ? (
-            <p className="py-8 text-center text-[13px]" style={{ color: MUTED }}>No invoices yet.</p>
+            <p className="rounded-xl border py-8 text-center text-[13px]" style={{ color: MUTED, borderColor: BORDER, background: SURFACE }}>No invoices yet.</p>
           ) : (
-            <>
+            <div className="overflow-hidden rounded-xl border" style={{ borderColor: BORDER, background: SURFACE }}>
               {/* Desktop / tablet: table */}
               <table className="hidden w-full text-left sm:table">
-                <thead>
-                  <tr className="text-[11px] font-black uppercase tracking-wide" style={{ color: MUTED }}>
-                    <th className="pb-3 font-black">Invoice</th>
-                    <th className="pb-3 font-black">Period</th>
-                    <th className="pb-3 font-black">Date</th>
-                    <th className="pb-3 font-black">Amount</th>
-                    <th className="pb-3 font-black">Status</th>
-                    <th className="pb-3"><span className="sr-only">Download</span></th>
+                <thead style={{ background: "var(--cc-grid-header)" }}>
+                  <tr className="text-xs font-medium" style={{ color: MUTED }}>
+                    <th className="px-5 py-2.5 font-medium">Invoice</th>
+                    <th className="py-2.5 pr-3 font-medium">Period</th>
+                    <th className="py-2.5 pr-3 font-medium">Date</th>
+                    <th className="py-2.5 pr-3 text-right font-medium">Amount</th>
+                    <th className="py-2.5 pl-4 pr-3 font-medium">Status</th>
+                    <th className="py-2.5 pr-3"><span className="sr-only">Download</span></th>
                   </tr>
                 </thead>
                 <tbody>
                   {invoices.map((inv) => (
                     <tr key={inv.id} className="border-t text-[13px]" style={{ borderColor: BORDER }}>
-                      <td className="py-3.5 pr-3 font-bold" style={{ color: TEXT }}>{inv.invoice_number}</td>
-                      <td className="py-3.5 pr-3" style={{ color: MUTED }}>
-                        {formatShortDate(inv.period_start)} – {formatDate(inv.period_end)}
-                      </td>
-                      <td className="py-3.5 pr-3 font-semibold" style={{ color: TEXT }}>{formatDate(inv.invoice_date)}</td>
-                      <td className="py-3.5 pr-3 font-black" style={{ color: TEXT }}>{money.format(Number(inv.total_amount) || 0)}</td>
-                      <td className="py-3.5 pr-3"><StatusPill status={inv.status} /></td>
-                      <td className="py-3.5 text-right">
+                      <td className="px-5 py-3 font-semibold tabular-nums" style={{ color: TEXT }}>{inv.invoice_number}</td>
+                      <td className="py-3 pr-3" style={{ color: MUTED }}>{period(inv)}</td>
+                      <td className="py-3 pr-3" style={{ color: TEXT }}>{formatDate(inv.invoice_date)}</td>
+                      <td className="py-3 pr-3 text-right font-semibold tabular-nums" style={{ color: TEXT }}>{money.format(Number(inv.total_amount) || 0)}</td>
+                      <td className="py-3 pl-4 pr-3"><StatusPill status={inv.status} /></td>
+                      <td className="py-3 pr-3 text-right">
                         <DownloadButton
                           busy={downloadingId === inv.id}
                           label={`Download invoice ${inv.invoice_number}`}
@@ -239,13 +236,13 @@ export default function ParticipantInvoicesPage() {
               {/* Phones: stacked rows */}
               <ul className="divide-y divide-[var(--cc-border)] sm:hidden">
                 {invoices.map((inv) => (
-                  <li key={inv.id} className="flex items-center gap-3 py-3.5">
+                  <li key={inv.id} className="flex items-center gap-3 px-4 py-3">
                     <div className="min-w-0 flex-1">
-                      <p className="text-[14px] font-bold" style={{ color: TEXT }}>{inv.invoice_number}</p>
+                      <p className="text-sm font-semibold" style={{ color: TEXT }}>{inv.invoice_number}</p>
                       <p className="text-[13px]" style={{ color: MUTED }}>{formatDate(inv.invoice_date)}</p>
                       <div className="mt-1.5"><StatusPill status={inv.status} /></div>
                     </div>
-                    <p className="text-[14px] font-black" style={{ color: TEXT }}>{money.format(Number(inv.total_amount) || 0)}</p>
+                    <p className="text-sm font-semibold" style={{ color: TEXT }}>{money.format(Number(inv.total_amount) || 0)}</p>
                     <DownloadButton
                       busy={downloadingId === inv.id}
                       label={`Download invoice ${inv.invoice_number}`}
@@ -254,7 +251,7 @@ export default function ParticipantInvoicesPage() {
                   </li>
                 ))}
               </ul>
-            </>
+            </div>
           )}
         </section>
       </div>

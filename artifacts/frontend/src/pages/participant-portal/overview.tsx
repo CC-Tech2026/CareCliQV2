@@ -71,9 +71,9 @@ export default function ParticipantOverviewPage() {
   if (error) {
     return (
       <ParticipantPortalShell>
-        <div className="flex items-center gap-2 rounded-2xl border p-4" style={{ borderColor: AMBER, background: AMBER_SOFT }}>
+        <div className="flex items-center gap-2 rounded-xl border p-4" style={{ borderColor: AMBER, background: AMBER_SOFT }}>
           <AlertTriangle size={15} style={{ color: AMBER }} className="shrink-0" />
-          <p className="text-[14px] font-bold" style={{ color: AMBER }}>{error}</p>
+          <p className="text-sm font-bold" style={{ color: AMBER }}>{error}</p>
         </div>
       </ParticipantPortalShell>
     );
@@ -82,9 +82,9 @@ export default function ParticipantOverviewPage() {
     return (
       <ParticipantPortalShell>
         <div className="space-y-6">
-          <div className="h-16 w-2/3 animate-pulse rounded-2xl" style={{ background: SOFT }} />
-          <div className="h-48 animate-pulse rounded-2xl" style={{ background: SOFT }} />
-          <div className="h-32 animate-pulse rounded-2xl" style={{ background: SOFT }} />
+          <div className="h-16 w-2/3 animate-pulse rounded-xl" style={{ background: SOFT }} />
+          <div className="h-48 animate-pulse rounded-xl" style={{ background: SOFT }} />
+          <div className="h-32 animate-pulse rounded-xl" style={{ background: SOFT }} />
         </div>
       </ParticipantPortalShell>
     );
@@ -103,34 +103,34 @@ export default function ParticipantOverviewPage() {
 
   return (
     <ParticipantPortalShell>
-      <div className="space-y-7 sm:space-y-8">
+      <div className="space-y-6">
         <PortalGreeting viewerName={viewerName} participantName={participantName} isSelf={isSelf} next={next} />
         <AttentionRow invoices={invoices} />
         <NextVisitCard next={next} moreCount={Math.max(0, upcoming.length - 1)} team={data.support_team} />
         <WeekStrip shifts={weekShifts} />
 
-        <div className="grid gap-7 sm:gap-8 xl:grid-cols-2">
+        <div className="grid gap-6 xl:grid-cols-2">
           <SupportTeam team={data.support_team} upcoming={upcoming} />
           <PlanAndPaperwork pinned={data.pinned} />
         </div>
 
-        <details className="group overflow-hidden rounded-2xl border" style={{ background: SURFACE, borderColor: BORDER }}>
-          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 outline-none focus-visible:ring-2 sm:px-5 [&::-webkit-details-marker]:hidden">
+        <details className="group overflow-hidden rounded-xl border" style={{ background: SURFACE, borderColor: BORDER }}>
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 outline-none focus-visible:ring-2 sm:px-5 [&::-webkit-details-marker]:hidden">
             <span>
-              <span className="block text-[15px] font-black" style={{ color: TEXT }}>Recent visits</span>
+              <span className="block text-sm font-semibold" style={{ color: TEXT }}>Recent visits</span>
               <span className="mt-0.5 block text-[12px]" style={{ color: MUTED }}>Your completed support visits</span>
             </span>
             <ChevronDown size={18} className="shrink-0 transition-transform group-open:rotate-180" style={{ color: MUTED }} />
           </summary>
           <div className="border-t" style={{ borderColor: BORDER }}>
             {data.recent_shifts.length === 0 ? (
-              <p className="p-5 text-[14px]" style={{ color: MUTED }}>Completed visits will appear here.</p>
+              <p className="p-5 text-sm" style={{ color: MUTED }}>Completed visits will appear here.</p>
             ) : (
               <ul className="divide-y divide-[var(--cc-border)]">
                 {data.recent_shifts.map((s) => (
-                  <li key={s.id} className="flex items-center gap-3 px-4 py-3.5 sm:px-5">
+                  <li key={s.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
                     <CalendarCheck size={18} style={{ color: GREEN }} className="shrink-0" />
-                    <span className="min-w-0 flex-1 text-[14px]" style={{ color: TEXT }}>
+                    <span className="min-w-0 flex-1 text-sm" style={{ color: TEXT }}>
                       <span className="block font-bold sm:inline">{formatShiftDay(s.scheduled_start)}</span>
                       <span className="hidden sm:inline" style={{ color: MUTED }}> · </span>
                       <span style={{ color: MUTED }}>{formatTime(s.scheduled_start)}–{formatTime(s.scheduled_end)}</span>

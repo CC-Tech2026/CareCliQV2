@@ -99,6 +99,7 @@ import ParticipantPlanPage from "@/pages/participant-portal/plan";
 import ParticipantSettingsPage from "@/pages/participant-portal/settings";
 import ParticipantInvoicesPage from "@/pages/participant-portal/invoices";
 import ParticipantChoosePage from "@/pages/participant-portal/choose";
+import ParticipantProfilePage from "@/pages/participant-portal/profile";
 import ParticipantInvitePage from "@/pages/participant-invite";
 import PortalLoginPage from "@/pages/portal-login";
 import PortalForgotPasswordPage from "@/pages/portal-forgot-password";
@@ -437,7 +438,9 @@ function Router() {
         <Redirect to="/participant-portal/documents" replace />
       </Route>
       <Route path="/participant-portal/profile">
-        <Redirect to="/participant-portal" replace />
+        <ProtectedRoute allowedRoles={[...PARTICIPANT_ROLES]}>
+          <ParticipantPortalProvider><ParticipantProfilePage /></ParticipantPortalProvider>
+        </ProtectedRoute>
       </Route>
 
       <Route path="/participant-portal/invoices">
