@@ -139,17 +139,34 @@ interface NavSection {
 const SECTIONED_NAV: Record<NavRole, NavSection[]> = {
   support_coordinator: [
     { items: [{ href: "/dashboard", label: "Dashboard", icon: LayoutDashboard }] },
+    // Grouped by the job, as the director's menu is: people, scheduling,
+    // quality and safety, then money.
     {
-      group: "Daily Operations",
+      group: "People",
       items: [
         { href: "/patients",              label: "Participants",       icon: UserRound    },
-        { href: "/team",                  label: "Workers",               icon: Users        },
-        { href: "/appointments",          label: "Client sessions",    icon: CalendarClock },
+        { href: "/team",                  label: "Workers",            icon: Users        },
+      ],
+    },
+    {
+      group: "Scheduling",
+      items: [
         { href: "/coordinator/rostering", label: "Schedule",           icon: CalendarDays },
+        { href: "/appointments",          label: "Client sessions",    icon: CalendarClock },
+      ],
+    },
+    {
+      group: "Quality & safety",
+      items: [
         { href: "/compliance",            label: "Quality & Compliance", icon: ShieldCheck  },
         { href: "/incidents",             label: "Incident Management",  icon: AlertTriangle },
+      ],
+    },
+    {
+      group: "Finance",
+      items: [
         { href: "/billing",               label: "Invoices",           icon: CreditCard   },
-        { href: "/payroll",               label: "Payroll", icon: Wallet       },
+        { href: "/payroll",               label: "Payroll",            icon: Wallet       },
         { href: "/reports",               label: "Reports",            icon: FileBarChart2 },
       ],
     },
@@ -570,7 +587,7 @@ function SidebarContents({
       {/* Nav */}
       <nav className={cn("flex-1 overflow-y-auto cc-sidebar-scroll py-3", compact ? "px-1.5" : "px-3")}>
         {sections.map((section, si) => (
-          <div key={si} className={si > 0 ? "mt-5" : ""}>
+          <div key={si} className={si > 0 ? "mt-4" : ""}>
             {section.group && !compact && (
               <p className="mb-1.5 px-3 text-[10.5px] font-semibold uppercase tracking-[0.08em]" style={{ color: NAV_GROUP_LABEL }}>
                 {groupLabelForName(section.group, translate)}

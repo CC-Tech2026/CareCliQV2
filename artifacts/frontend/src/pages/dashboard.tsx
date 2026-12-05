@@ -1,5 +1,5 @@
 import { Link, Redirect } from "wouter";
-import { SegmentedBar, ScoreMeter, bandParts } from "@/components/charts/figures";
+import { SegmentedBar, ScoreMeter, bandParts, scoreBand, BAND_COLOR } from "@/components/charts/figures";
 import { useOrgQuery } from "@/hooks/useOrgQuery";
 import { useDashboardRealtime } from "@/hooks/useDashboardRealtime";
 import { format, parseISO } from "date-fns";
@@ -13,8 +13,8 @@ import { DashboardShiftsWidget } from "@/components/dashboard/DashboardShiftsWid
 import { PlanMeetingsPendingBanner } from "@/components/dashboard/PlanMeetingsPendingBanner";
 import { DayShiftTimeline } from "@/components/dashboard/DayShiftTimeline";
 import { NextShiftCard } from "@/components/dashboard/NextShiftCard";
-import { ActionQueue } from "@/components/dashboard/coordinator/ActionQueue";
-import { StaffCompliancePanel } from "@/components/dashboard/coordinator/StaffCompliancePanel";
+import { CoordinatorBoard } from "@/components/dashboard/coordinator/CoordinatorBoard";
+import { NoteQualityCard } from "@/components/dashboard/coordinator/NoteQualityCard";
 import { DESIGN_SYSTEM as DS, getStatusColor } from "@/lib/design-system";
 import { PageHeader } from "@/components/healthcare/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -775,101 +775,57 @@ function CoordinatorActionHub({ data }: { data: CoordinatorDashboard }) {
   );
 }
 
-function CoordinatorSessionsCard({ sessions }: { sessions: DashboardSession[] }) {
+function TodayShiftsCard({ sessions }: { sessions: DashboardSession[] }) {
+  const sorted = [...sessions].sort((x, y) => String(x.session_date ?? "").localeCompare(String(y.session_date ?? "")));
   return (
-    <section className="rounded-xl border bg-white overflow-hidden xl:self-start" style={{ borderColor: BORDER }}>
-      <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b" style={{ borderColor: BORDER }}>
-        <h2 className="text-[14px] font-black" style={{ color: TEXT }}>Today's sessions</h2>
-        <span className="rounded-full px-2.5 py-0.5 text-[11px] font-black" style={{ background: SOFT, color: PLUM }}>
-          {sessions.length}
-        </span>
-      </div>
-      <div className="max-h-72 overflow-y-auto overscroll-y-contain px-5 py-4 space-y-3">
-        {sessions.length === 0 && (
-          <div className="flex flex-col items-center py-6 text-center">
-            <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full" style={{ background: SOFT }}>
-              <CalendarDays size={20} style={{ color: MUTED }} />
-            </div>
-            <p className="text-sm font-black" style={{ color: TEXT }}>No sessions today</p>
-            <p className="mt-1 max-w-[200px] text-xs font-medium" style={{ color: MUTED }}>
-              Your team has a clear schedule. Plan ahead for the week.
-            </p>
-            <Link href="/coordinator/rostering">
-              <span className="mt-3 inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-black transition hover:opacity-80" style={{ background: "var(--cc-active-bg)", color: PLUM }}>
-                Open schedule <ArrowRight size={10} />
-              </span>
-            </Link>
-          </div>
-        )}
-        {sessions.slice(0, 8).map((session) => (
-          <div key={session.id} className="flex items-center gap-3 border-t pt-3 first:border-t-0 first:pt-0" style={{ borderColor: BORDER }}>
-            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-xs font-black text-white" style={{ background: "var(--cc-text)" }}>
-              {initials(session.participant_name)}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-black" style={{ color: TEXT }}>{session.participant_name || "Participant"}</p>
-              <p className="truncate text-xs font-medium capitalize" style={{ color: MUTED }}>
-                {(session.session_type || "session").replace("_", " ")} · {sessionTime(session.session_date)}
-              </p>
-            </div>
-            <span className={`rounded-full border px-2.5 py-1 text-[11px] font-black capitalize ${statusTone(session.compliance_status)}`}>
-              {statusLabel(session)}
-            </span>
-          </div>
-        ))}
-      </div>
-      {sessions.length > 0 && (
-        <div className="border-t px-5 py-3 text-center" style={{ borderColor: BORDER }}>
-          <Link href="/sessions">
-            <span className="text-[12px] font-black transition hover:opacity-75" style={{ color: PLUM }}>
-              View all sessions →
-            </span>
-          </Link>
+    <section className="flex flex-col rounded-xl border border-cc-border bg-cc-surface" aria-labelledby="today-shifts">
+      <header className="flex items-center justify-between gap-3 px-5 pb-3 pt-5">
+        <div>
+          <h2 id="today-shifts" className="text-base font-semibold text-cc-text" style={{ fontFamily: "var(--app-font-display)" }}>
+            Today
+          </h2>
+          <p className="text-xs text-cc-muted">
+            {format(appNow(), "EEEE d MMMM")} · {sessions.length} shift{sessions.length === 1 ? "" : "s"}
+          </p>
         </div>
-      )}
-    </section>
-  );
-}
+        <Link href="/coordinator/rostering" className="inline-flex items-center gap-1 text-xs font-semibold text-cc-muted hover:text-cc-text">
+          Roster <ArrowRight size={12} />
+        </Link>
+      </header>
 
-function CoordinatorCommonIssuesCard({ issues }: { issues: CoordinatorDashboard["common_issues"] }) {
-  const max = Math.max(...issues.map((issue) => issue.count), 1);
-  return (
-    <section
-      className="rounded-lg border bg-white p-5"
-      style={{
-        borderColor: BORDER,
-        boxShadow: DS.SHADOWS.card,
-      }}
-    >
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="text-[14px] font-black" style={{ color: TEXT }}>Most common issues</h2>
-        <Link href="/compliance" className="text-xs font-bold hover:opacity-75 transition-opacity" style={{ color: PLUM }}>View full report</Link>
-      </div>
-      <div className="max-h-72 overflow-y-auto overscroll-y-contain pr-1 space-y-3">
-        {issues.length === 0 && (
-          <div className="flex items-center gap-3 rounded-lg px-4 py-3" style={{ background: DS.BACKGROUND.section }}>
-            <CheckCircle2 size={18} className="shrink-0" style={{ color: "var(--cc-status-success)" }} />
-            <p className="text-sm font-medium" style={{ color: MUTED }}>
-              No recurring compliance issues across your team. Keep it up.
-            </p>
-          </div>
-        )}
-        {issues.map((issue, index) => (
-          <div key={issue.issue} className="grid grid-cols-[150px_1fr_32px] items-center gap-3 text-sm">
-            <p className="truncate font-bold" style={{ color: TEXT }}>{issue.issue}</p>
-            <div className="h-2 overflow-hidden rounded-full" style={{ background: DS.STATUS_BG.info }}>
-              <div
-                className="h-full rounded-full"
-                style={{
-                  width: `${Math.max(8, Math.round((issue.count / max) * 100))}%`,
-                  background: index === issues.length - 1 ? DS.STATUS.warning : "var(--cc-text)",
-                }}
-              />
-            </div>
-            <span className="text-right text-xs font-black" style={{ color: MUTED }}>{issue.count}</span>
-          </div>
-        ))}
-      </div>
+      {sorted.length === 0 ? (
+        <div className="mx-5 mb-5 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-cc-border px-4 py-8 text-center">
+          <CalendarDays size={18} className="text-cc-muted" />
+          <p className="mt-2 text-sm font-semibold text-cc-text">No shifts today</p>
+          <p className="mt-0.5 text-xs text-cc-muted">Your team has a clear day.</p>
+        </div>
+      ) : (
+        <ol className="max-h-[340px] flex-1 divide-y divide-cc-border overflow-y-auto overscroll-y-contain border-t border-cc-border">
+          {sorted.map((session) => {
+            const tone = session.compliance_status;
+            const dot =
+              tone === "compliant" ? "var(--viz-good)" : tone === "non_compliant" ? "var(--viz-critical)" : tone === "at_risk" ? "var(--viz-warning)" : "var(--cc-border)";
+            return (
+              <li key={session.id}>
+                <Link href={`/sessions/${session.id}`} className="grid grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-3 px-5 py-2.5 transition-colors hover:bg-cc-soft/60">
+                  <span className="text-xs font-semibold tabular-nums text-cc-text">{sessionTime(session.session_date)}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium text-cc-text">{session.participant_name || "Participant"}</span>
+                    <span className="block truncate text-xs capitalize text-cc-muted">
+                      {(session.session_type || "shift").replace(/_/g, " ")}
+                      {session.duration_minutes ? ` · ${Math.round(session.duration_minutes / 6) / 10} h` : ""}
+                    </span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-xs capitalize text-cc-muted">
+                    <span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: dot }} />
+                    {statusLabel(session)}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ol>
+      )}
     </section>
   );
 }
@@ -1025,68 +981,83 @@ function WorkerDashboardView({
 function CoordinatorDashboardView({ data }: { data: CoordinatorDashboard }) {
   const { user } = useAuth();
   const firstName = (user?.full_name || "there").split(" ")[0];
-  const hour = new Date().getHours();
+  const hour = appNow().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 
   const teamParticipants   = data.team_participants ?? data.participants ?? 0;
   const sessionsThisWeek   = data.sessions_this_week ?? data.todays_sessions.length;
   const incidentsThisMonth = data.incidents_this_month ?? (data.incident_alerts ?? []).length;
   const workersAtRisk      = data.workers_needing_support ?? data.workers_needing_attention.length;
-  const score              = Math.max(0, Math.min(100, data.team_compliance_score || 0));
+  const score              = Math.round(Math.max(0, Math.min(100, data.team_compliance_score || 0)));
+  const band               = scoreBand(score);
 
-  const metrics: Array<{ label: string; value: string | number; sub: string; tone: StatTone; href: string; icon: React.ReactElement<{ size?: number }> }> = [
-    { label: "Participants", value: teamParticipants,        sub: "Active caseload",  tone: "neutral",                                                    href: "/patients",   icon: <Users /> },
-    { label: "Sessions",     value: sessionsThisWeek,        sub: "This week",        tone: "neutral",                                                    href: "/sessions",   icon: <CalendarDays /> },
-    { label: "Compliance",   value: `${Math.round(score)}%`, sub: "Team average",     tone: score >= 85 ? "success" : score >= 60 ? "warning" : "danger", href: "/compliance", icon: <ShieldCheck /> },
-    { label: "Incidents",    value: incidentsThisMonth,      sub: "This month",       tone: incidentsThisMonth > 0 ? "warning" : "success",               href: "/incidents",  icon: <AlertTriangle /> },
-    { label: "Need support", value: workersAtRisk,           sub: "Workers flagged",  tone: workersAtRisk > 0 ? "danger" : "success",                     href: "/team",       icon: <HeartHandshake /> },
+  const figures: Array<{ label: string; value: string | number; note: string; href: string; meter?: number; tone?: "warning" | "critical" }> = [
+    { label: "Participants", value: teamParticipants, note: "Active caseload", href: "/patients" },
+    { label: "Shifts this week", value: sessionsThisWeek, note: `${data.todays_sessions.length} today`, href: "/sessions" },
+    { label: "Note score", value: `${score}%`, note: band === "good" ? "On target (85)" : `Target 85`, href: "/compliance", meter: score, tone: band === "good" ? undefined : band },
+    { label: "Incidents this month", value: incidentsThisMonth, note: incidentsThisMonth > 0 ? "Logged this month" : "None logged", href: "/incidents", tone: incidentsThisMonth > 0 ? "warning" : undefined },
+    { label: "Workers to support", value: workersAtRisk, note: workersAtRisk > 0 ? "Below note target" : "Everyone on track", href: "/team", tone: workersAtRisk > 0 ? "critical" : undefined },
   ];
 
   return (
     <div className="space-y-5 pb-8">
-
-      {/* Header */}
-      <div className="flex items-start justify-between gap-3">
+      {/* Header: title, one summary line, actions */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="sr-only" style={{ color: CORAL }}>
-            {format(appNow(), "EEEE, d MMMM yyyy")}
-          </p>
-          <h1 className="mt-1 text-xl font-black tracking-tight" style={{ color: TEXT }}>
+          <h1 className="text-2xl font-semibold tracking-tight text-cc-text" style={{ fontFamily: "var(--app-font-display)" }}>
             {greeting}, {firstName}
           </h1>
-          <p className="mt-0.5 text-sm font-medium" style={{ color: MUTED }}>
-            {"Here's what needs your attention today"}
+          <p className="mt-1 text-sm text-cc-muted">
+            {format(appNow(), "EEEE d MMMM")} · {teamParticipants} participants · {sessionsThisWeek} shifts this week
           </p>
         </div>
-        <Link href="/team">
-          <Button variant="navy" className="rounded-full shrink-0">
-            <Users size={15} strokeWidth={2.5} />
-            View Team
-          </Button>
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link href="/team">
+            <Button variant="outline" size="sm" className="h-11 md:h-8">
+              <Users size={14} /> Team
+            </Button>
+          </Link>
+          <Link href="/coordinator/rostering">
+            <Button variant="navy" size="sm" className="h-11 md:h-8">
+              <CalendarDays size={14} /> Open roster
+            </Button>
+          </Link>
+        </div>
       </div>
 
-      {/* KPI strip — each tile links to its source page */}
-      <KpiGrid className="sm:grid-cols-2 lg:grid-cols-5">
-        {metrics.map((m, i) => (
-          <KpiCard key={i} href={m.href} label={m.label} value={m.value} sub={m.sub} tone={m.tone} icon={m.icon} />
+      {/* Figures: one strip, hairline between, each opens its records */}
+      <ul className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-cc-border bg-cc-border sm:grid-cols-3 lg:grid-cols-5">
+        {figures.map((f, i) => (
+          <li key={f.label} className={`bg-cc-surface ${i === figures.length - 1 ? "col-span-2 sm:col-span-1" : ""}`}>
+            <Link href={f.href} className="group flex h-full flex-col px-5 py-4 transition-colors hover:bg-cc-soft/50">
+              <span className="text-xs font-medium text-cc-muted group-hover:text-cc-text">{f.label}</span>
+              <span className="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-cc-text">{f.value}</span>
+              <span
+                className="mt-0.5 text-xs"
+                style={{ color: f.tone ? (f.tone === "critical" ? "var(--viz-critical-text)" : "var(--viz-warning-text)") : "var(--cc-muted)" }}
+              >
+                {f.note}
+              </span>
+              {f.meter != null && (
+                <span className="relative mt-2.5 block h-1.5 w-full rounded-full bg-cc-soft" aria-hidden>
+                  <span className="block h-full rounded-full" style={{ width: `${Math.max(3, f.meter)}%`, background: BAND_COLOR[band] }} />
+                  <span className="absolute -top-0.5 h-2.5 w-px bg-cc-text/60" style={{ left: "85%" }} />
+                </span>
+              )}
+            </Link>
+          </li>
         ))}
-      </KpiGrid>
+      </ul>
 
-      {/* Plan meetings banner */}
       <PlanMeetingsPendingBanner />
 
-      {/* Main layout: action feed + staff panel  |  today rail */}
-      <div className="grid gap-5 xl:grid-cols-[1fr_300px]">
-        <div className="space-y-5">
-          <ActionQueue data={data} />
-          <StaffCompliancePanel data={data} />
-        </div>
-        <CoordinatorSessionsCard sessions={data.todays_sessions} />
+      {/* Chart | today's shifts */}
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <NoteQualityCard issues={data.common_issues} />
+        <TodayShiftsCard sessions={data.todays_sessions} />
       </div>
 
-      {/* Common compliance issues */}
-      <CoordinatorCommonIssuesCard issues={data.common_issues} />
+      <CoordinatorBoard data={data} />
     </div>
   );
 }
