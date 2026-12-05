@@ -1,7 +1,7 @@
 import { PageHeader } from "@/components/layout/PageKit";
 import { PersonPreview } from "@/components/coordinator/PersonPreview";
 import { Link } from "wouter";
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   format, isSameDay, parseISO, startOfMonth, endOfMonth,
@@ -44,6 +44,7 @@ import {
 } from "@/services/coordinatorService";
 import { ShiftAssignmentModal } from "@/components/coordinator/ShiftAssignmentModal";
 import { BIG_TEAM, RosterBoard } from "@/components/coordinator/RosterBoard";
+import { RosterSidebar } from "@/components/coordinator/TimeGridCalendar";
 import { CALENDAR_LEGEND } from "@/components/coordinator/RosterCalendar";
 import {
   DEFAULT_CALENDAR_VIEW, ZOOM_STEPS, clock, loadCalendarView, saveCalendarView,
@@ -79,12 +80,13 @@ type ViewMode = "day" | "roster" | "fortnight" | "month";
 const VIEW_LABELS: Record<ViewMode, string> = { day: "Day", roster: "Week", fortnight: "Fortnight", month: "Month" };
 // The view each person last used, on this device only.
 const VIEW_STORAGE_KEY = "carecliq.roster.view";
-// A week or fortnight by hour (a column per worker each day) or by person (a
-// row per worker). By hour stops working past a dozen or so people: fifty
-// staff is 350 columns to scroll across, so a big team starts by person.
-type BoardLayout = "calendar" | "grid";
+// "time": a calendar like Google Calendar (days across, hours down, shifts
+// coloured by worker), which everyone starts on whatever the team's size.
+// "calendar": by hour, a column per worker each day. "grid": a row per worker.
+type BoardLayout = "time" | "calendar" | "grid";
 const LAYOUT_STORAGE_KEY = "carecliq.roster.layout";
 const LAYOUTS: { value: BoardLayout; label: string; title: string }[] = [
+  { value: "time", label: "Calendar", title: "Days across, hours down, every shift at its time, coloured by worker" },
   { value: "calendar", label: "By hour", title: "The hours down the side, and a column for each worker every day" },
   { value: "grid", label: "By person", title: "A row for each worker and a column for each day, for a big team" },
 ];
@@ -361,7 +363,7 @@ export default function CoordinatorRosteringPage() {
   const [savedLayout, setSavedLayout] = useState<BoardLayout | null>(() => {
     try {
       const saved = localStorage.getItem(LAYOUT_STORAGE_KEY);
-      return saved === "calendar" || saved === "grid" ? saved : null;
+      return saved === "time" || saved === "calendar" || saved === "grid" ? saved : null;
     } catch {
       return null;
     }
@@ -382,6 +384,26 @@ export default function CoordinatorRosteringPage() {
   };
   const zoomIndex = Math.max(0, ZOOM_STEPS.indexOf(calendarView.hourPx));
   const [peopleQuery, setPeopleQuery] = useState("");
+  // The calendar layout: people whose shifts are hidden, and the open shifts.
+  const [hiddenWorkers, setHiddenWorkersState] = useState<Set<string>>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("carecliq.roster.hiddenWorkers") ?? "[]");
+      return new Set(Array.isArray(saved) ? saved.filter((x): x is string => typeof x === "string") : []);
+    } catch {
+      return new Set();
+    }
+  });
+  const setHiddenWorkers = (next: Set<string>) => {
+    setHiddenWorkersState(next);
+    try { localStorage.setItem("carecliq.roster.hiddenWorkers", JSON.stringify([...next])); } catch { /* private window */ }
+  };
+  const [showOpenShifts, setShowOpenShiftsState] = useState(() => {
+    try { return localStorage.getItem("carecliq.roster.showOpenShifts") !== "0"; } catch { return true; }
+  });
+  const setShowOpenShifts = (next: boolean) => {
+    setShowOpenShiftsState(next);
+    try { localStorage.setItem("carecliq.roster.showOpenShifts", next ? "1" : "0"); } catch { /* private window */ }
+  };
   const [fullScreen, setFullScreen] = useState(false);
   useEffect(() => {
     // The board sizes itself to the window: measure again in the new layout.
@@ -416,7 +438,7 @@ export default function CoordinatorRosteringPage() {
   const [availWorker,  setAvailWorker]  = useState<WorkerStats | null>(null);
   const [availSearch,  setAvailSearch]  = useState("");
   const [teamPanelOpen, setTeamPanelOpen] = useState(false);
-  const [assignTarget, setAssignTarget] = useState<{ worker: WorkerStats | null; date: string; time?: string } | null>(null);
+  const [assignTarget, setAssignTarget] = useState<{ worker: WorkerStats | null; date: string; time?: string; endTime?: string } | null>(null);
   const [availMap,     setAvailMap]     = useState<AvailabilityMap>({});
   const [loadingAvail, setLoadingAvail] = useState(false);
 
@@ -488,7 +510,9 @@ export default function CoordinatorRosteringPage() {
   const workersByName = [...workers].sort((a, b) => a.full_name.localeCompare(b.full_name));
   // Picking one worker narrows the board to their row too, not only their shifts.
   const boardWorkers = workerFilter === "all" ? workers : workers.filter((w) => w.id === workerFilter);
-  const boardLayout: BoardLayout = savedLayout ?? (workers.length > BIG_TEAM ? "grid" : "calendar");
+  // Opens as the calendar (like Google Calendar) until someone picks another layout.
+  const boardLayout: BoardLayout = savedLayout ?? "time";
+  const timeGrid = boardLayout === "time";
   // Staff in rows: a week or fortnight is a box per day, a day is the hours
   // across. Staff in columns: the hours down the side.
   const staffRows = boardLayout === "grid";
@@ -541,6 +565,11 @@ export default function CoordinatorRosteringPage() {
   const scheduledCount = shifts.filter((s) => s.status === "scheduled").length;
 
   const step = viewMode === "fortnight" ? 14 : 7;
+  const jumpTo = (day: Date) => {
+    setSelectedDay(day);
+    setWeekStart(startOfWeek(day, { weekStartsOn: 1 }));
+    setCurrentMonth(day);
+  };
   const handlePrev = () => {
     if (viewMode === "month") setCurrentMonth((m) => subMonths(m, 1));
     else if (viewMode === "day") setSelectedDay((d) => addDays(d, -1));
@@ -573,6 +602,36 @@ export default function CoordinatorRosteringPage() {
     setWeekStart(startOfWeek(now, { weekStartsOn: 1 }));
     setSelectedDay(now);
   };
+
+  // Keyboard shortcuts, as in Google Calendar: T today, D/W/M the views,
+  // arrows back and forward, C a new shift. Never while typing or with a
+  // panel or dialog open.
+  const shortcuts = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  shortcuts.current = (e: KeyboardEvent) => {
+    if (pageTab !== "roster" || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    const target = e.target instanceof Element ? e.target : null;
+    if (target?.closest("input, textarea, select, [contenteditable='true'], [role='dialog'], [role='menu'], [role='listbox']")) return;
+    if (document.querySelector("[role='dialog'][data-state='open'], [role='alertdialog']")) return;
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const act: Record<string, () => void> = {
+      t: handleToday,
+      d: () => switchView("day"),
+      w: () => switchView("roster"),
+      m: () => switchView("month"),
+      ArrowLeft: handlePrev,
+      ArrowRight: handleNext,
+      c: () => { setAssignTarget(null); setAssignOpen(true); },
+    };
+    const run = act[key];
+    if (!run) return;
+    e.preventDefault();
+    run();
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => shortcuts.current(e);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // ?openShift= (from a notification): RosterBoard opens the shift only once
   // it's in the loaded week, so jump to that shift's week first. Otherwise
@@ -752,10 +811,11 @@ export default function CoordinatorRosteringPage() {
         {viewMode !== "month" && (
           <div className="flex items-center gap-0.5 rounded-lg p-0.5" style={{ background: SOFT }} role="group" aria-label="Lay out the roster">
             {([
-              { rows: false, icon: Columns3, label: "Staff in columns", title: "A column for each person, the hours down the side" },
-              { rows: true, icon: Rows3, label: "Staff in rows", title: viewMode === "day" ? "A row for each person, the hours across the top" : "A row for each person and a box for each day" },
-            ]).map(({ rows, icon: Icon, label, title }) => {
-              const active = staffRows === rows;
+              { layout: "time" as BoardLayout, icon: CalendarDays, label: "Calendar", title: "Like Google Calendar: days across, hours down, shifts coloured by worker" },
+              { layout: "calendar" as BoardLayout, icon: Columns3, label: "Staff in columns", title: "A column for each person, the hours down the side" },
+              { layout: "grid" as BoardLayout, icon: Rows3, label: "Staff in rows", title: viewMode === "day" ? "A row for each person, the hours across the top" : "A row for each person and a box for each day" },
+            ]).map(({ layout, icon: Icon, label, title }) => {
+              const active = boardLayout === layout;
               return (
                 <button
                   key={label}
@@ -763,7 +823,7 @@ export default function CoordinatorRosteringPage() {
                   title={title}
                   aria-label={label}
                   aria-pressed={active}
-                  onClick={() => chooseLayout(rows ? "grid" : "calendar")}
+                  onClick={() => chooseLayout(layout)}
                   className="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium transition-colors"
                   style={active ? { background: "var(--cc-surface)", color: TEXT, boxShadow: "0 1px 2px rgba(0,0,0,0.08)" } : { color: MUTED }}
                 >
@@ -1063,13 +1123,33 @@ export default function CoordinatorRosteringPage() {
       )}
 
       {!rosterLoading && !rosterError && viewMode !== "month" && (
+        <div className={timeGrid ? "grid items-start gap-4 lg:grid-cols-[232px_minmax(0,1fr)]" : "contents"}>
+        {timeGrid && (
+          <div className="hidden lg:block">
+            <RosterSidebar
+              selected={viewMode === "day" ? selectedDay : weekStart}
+              onPick={jumpTo}
+              workers={workers}
+              hiddenWorkers={hiddenWorkers}
+              onToggleWorker={(id) => {
+                const next = new Set(hiddenWorkers);
+                if (next.has(id)) next.delete(id); else next.add(id);
+                setHiddenWorkers(next);
+              }}
+              onShowOnly={(id) => setHiddenWorkers(id ? new Set(workers.map((w) => w.id).filter((w) => w !== id)) : new Set())}
+              showOpen={showOpenShifts}
+              onToggleOpen={() => setShowOpenShifts(!showOpenShifts)}
+              openCount={openShifts.length}
+            />
+          </div>
+        )}
         <RosterBoard
           view={viewMode === "fortnight" ? "fortnight" : viewMode === "day" ? "day" : "week"}
           layout={boardLayout}
           dayKey={selectedDayKey}
           onOpenDay={openDay}
-          onCreateAt={(worker, date, time) => {
-            setAssignTarget({ worker, date, time });
+          onCreateAt={(worker, date, time, endTime) => {
+            setAssignTarget({ worker, date, time, endTime });
             setAssignOpen(true);
           }}
           newShiftId={newShiftId}
@@ -1093,7 +1173,10 @@ export default function CoordinatorRosteringPage() {
           peopleQuery={peopleQuery}
           showEveryone={showEveryone}
           onShowEveryoneReset={() => { setPeopleQuery(""); setShowEveryone(true); }}
+          hiddenWorkers={hiddenWorkers}
+          showOpenShifts={showOpenShifts}
         />
+        </div>
       )}
       </div>
 
@@ -1170,6 +1253,7 @@ export default function CoordinatorRosteringPage() {
         workers={workers}
         initialDate={assignTarget?.date}
         initialTime={assignTarget?.time}
+        initialEndTime={assignTarget?.endTime}
       />
 
       {/* -- Every open shift, across weeks ---------------------------------- */}

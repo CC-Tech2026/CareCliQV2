@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Page from "./coordinator-rostering";
@@ -42,6 +42,8 @@ vi.mock("@/contexts/AccessibilityContext", async () => {
 
 // The page remembers the last view (Day, Week...) on the device.
 afterEach(() => { cleanup(); state.loading = false; state.openShifts = []; localStorage.clear(); });
+// Most of these cover the staff-in-columns board; the calendar has its own test.
+beforeEach(() => { localStorage.setItem("carecliq.roster.layout", "calendar"); });
 
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -141,3 +143,27 @@ it("opens a day on its own from its heading, a column per worker", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Week" }));
   expect(await screen.findByText("28 Sep to 4 Oct 2026")).toBeTruthy();
 });
+
+it("opens as a calendar, with the team to show or hide and keyboard shortcuts", async () => {
+  localStorage.removeItem("carecliq.roster.layout");
+  renderPage();
+  const calendar = await screen.findByRole("region", { name: "Shift calendar" });
+  expect(screen.getByRole("button", { name: "Calendar" }).getAttribute("aria-pressed")).toBe("true");
+  // Monday's 10am shift sits at its time, coloured by its worker.
+  await waitFor(() => expect(within(calendar).getByRole("button", { name: /Liam Carter, 10am to 12pm, Alice Worker/ })).toBeTruthy());
+
+  // Untick Alice in the team list: her shifts leave the calendar, and that's remembered.
+  fireEvent.click(screen.getByRole("checkbox", { name: "Alice Worker" }));
+  await waitFor(() => expect(within(calendar).queryByRole("button", { name: /Liam Carter/ })).toBeNull());
+  expect(localStorage.getItem("carecliq.roster.hiddenWorkers")).toBe(JSON.stringify(["w-1"]));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Alice Worker" }));
+
+  // D for the day, T for today: Wednesday 30 September.
+  fireEvent.keyDown(window, { key: "d" });
+  expect(await screen.findByText("Wednesday 30 September 2026")).toBeTruthy();
+  // Not while typing.
+  const typing = document.body.appendChild(document.createElement("input"));
+  fireEvent.keyDown(typing, { key: "w" });
+  expect(screen.getByText("Wednesday 30 September 2026")).toBeTruthy();
+  typing.remove();
+}, 15_000);

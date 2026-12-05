@@ -93,6 +93,8 @@ interface ShiftAssignmentModalProps {
   initialDate?: string; // "YYYY-MM-DD" — pre-fills the start time to 08:00 on that date
   /** "HH:MM" on initialDate, e.g. where the day calendar was clicked. Defaults to 09:00. */
   initialTime?: string;
+  /** "HH:MM" end, e.g. where a drag across the calendar stopped. Defaults to four hours after the start. */
+  initialEndTime?: string;
 }
 
 export function ShiftAssignmentModal({
@@ -105,6 +107,7 @@ export function ShiftAssignmentModal({
   initialParticipantId,
   initialDate,
   initialTime,
+  initialEndTime,
 }: ShiftAssignmentModalProps) {
   const { translate, translateParams } = useAccessibility();
   const { toast } = useToast();
@@ -163,11 +166,11 @@ export function ShiftAssignmentModal({
       const start = initialTime ?? "09:00";
       const [h, m] = start.split(":").map(Number);
       const endMin = Math.min(h * 60 + (m || 0) + 240, 23 * 60 + 59);
-      const end = `${String(Math.floor(endMin / 60)).padStart(2, "0")}:${String(endMin % 60).padStart(2, "0")}`;
+      const end = initialEndTime ?? `${String(Math.floor(endMin / 60)).padStart(2, "0")}:${String(endMin % 60).padStart(2, "0")}`;
       setScheduledStart(initialDate ? `${initialDate}T${start}` : "");
       setScheduledEnd(initialDate ? `${initialDate}T${end}` : "");
     }
-  }, [initialDate, initialTime, open]);
+  }, [initialDate, initialTime, initialEndTime, open]);
 
   const participants = useGetParticipants();
   const { zoneFor } = useBranches();

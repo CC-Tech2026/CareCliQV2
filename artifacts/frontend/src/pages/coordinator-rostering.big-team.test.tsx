@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Page from "./coordinator-rostering";
@@ -49,6 +49,9 @@ vi.mock("@/contexts/AccessibilityContext", async () => {
 });
 
 afterEach(() => { cleanup(); calls.urls = []; localStorage.clear(); });
+// These cover the staff-in-rows board, which a big team uses; the page opens as
+// the calendar until someone picks a layout.
+beforeEach(() => { localStorage.setItem("carecliq.roster.layout", "grid"); });
 
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

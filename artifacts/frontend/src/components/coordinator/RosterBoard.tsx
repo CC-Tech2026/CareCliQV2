@@ -44,6 +44,7 @@ import { PersonPreview } from "./PersonPreview";
 import { PersonPhoto } from "@/components/ui/person-photo";
 import { matchesPerson, rosterLabels, workerSearchText } from "@/lib/person-identity";
 import { ShiftHoverCard, shiftLiveStatus } from "./ShiftHoverCard";
+import { TimeGridCalendar } from "./TimeGridCalendar";
 import {
   FIT_COLORS,
   OPEN_ROW_ID,
@@ -335,12 +336,18 @@ interface RosterBoardProps {
   view?: "week" | "fortnight" | "day";
   /** The day view's day, yyyy-MM-dd. */
   dayKey?: string;
-  /** Day view: add a shift at a time, for a worker or (null) as an open shift. */
-  onCreateAt?: (worker: WorkerStats | null, dateKey: string, time: string) => void;
+  /** Day view: add a shift at a time, for a worker or (null) as an open shift.
+   *  The calendar layout also passes an end time when a slot was dragged over. */
+  onCreateAt?: (worker: WorkerStats | null, dateKey: string, time: string, endTime?: string) => void;
   /** Week and fortnight: a day's heading opens that day on its own. */
   onOpenDay?: (dateKey: string) => void;
-  /** Week and fortnight as an hour calendar (day by day, a column per worker), or as cards per day. The day view is always a calendar. */
-  layout?: "calendar" | "grid";
+  /** "time": a calendar like Google Calendar (days across, hours down, shifts
+   *  coloured by worker) for every view. "calendar": a column per worker, hours
+   *  down. "grid": a row per worker. */
+  layout?: "time" | "calendar" | "grid";
+  /** The calendar layout: workers whose shifts are hidden, and whether open shifts show. */
+  hiddenWorkers?: Set<string>;
+  showOpenShifts?: boolean;
   /** A shift from a regular schedule: change the schedule from its day. */
   onChangeSeries?: (shift: CoordinatorShiftRecord) => void;
   /** The hour calendar's direction, zoom, lane size and hours shown. */
@@ -360,6 +367,7 @@ export function RosterBoard({
   colorBy = "status", allowCreate = true, view = "week", dayKey, onCreateAt, onOpenDay, layout = "grid",
   onChangeSeries, calendarView = DEFAULT_CALENDAR_VIEW, hideLegend = false,
   peopleQuery: peopleQueryProp, showEveryone: showEveryoneProp, onShowEveryoneReset,
+  hiddenWorkers, showOpenShifts = true,
 }: RosterBoardProps) {
   const { translate, translateParams } = useAccessibility();
   const { toast } = useToast();
@@ -736,7 +744,7 @@ export function RosterBoard({
           </div>
         )}
       </div>}
-      {workers.length > 1 && rosterRows.length === 0 && (
+      {layout !== "time" && workers.length > 1 && rosterRows.length === 0 && (
         <p className="rounded-xl border border-dashed px-4 py-3 text-[13px]" style={{ borderColor: BORDER, color: MUTED }}>
           {peopleQuery.trim()
             ? `No one matches "${peopleQuery.trim()}".`
@@ -752,6 +760,23 @@ export function RosterBoard({
         </p>
       )}
 
+      {layout === "time" ? (
+        <TimeGridCalendar
+          dayKeys={view === "day" && dayKey ? [dayKey] : weekKeys}
+          shifts={shifts}
+          view={calendarView}
+          hiddenWorkers={hiddenWorkers ?? new Set()}
+          showOpen={showOpenShifts}
+          allowCreate={allowCreate && !!onCreateAt}
+          newShiftId={newShiftId}
+          canEditTimes={canEditTimes}
+          onSelect={setDetailShift}
+          onMove={moveShiftTo}
+          onResize={resizeShift}
+          onCreate={(date, time, end) => onCreateAt?.(null, date, time, end ?? undefined)}
+          onOpenDay={onOpenDay}
+        />
+      ) : (
       <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
         {calendar ? (
           <RosterCalendar
@@ -1050,6 +1075,7 @@ export function RosterBoard({
           {activeShift && !calendar ? <ShiftDragClone shift={activeShift} /> : null}
         </DragOverlay>
       </DndContext>
+      )}
 
       <UnassignedShiftPanel
         shift={detailShift}
