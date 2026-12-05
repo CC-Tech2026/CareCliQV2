@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Router } from "wouter";
 import { memoryLocation } from "wouter/memory-location";
-import { HubLayout } from "./HubLayout";
+import { HubLayout, mdNavGroups } from "./HubLayout";
 
 const layout = vi.hoisted(() => ({ nav_layout: "sidebar" }));
 
@@ -109,4 +109,33 @@ it("goes home from the logo and keeps settings and the organisation in the accou
   fireEvent.click(within(header).getByRole("button", { name: "Account menu" }));
   expect(within(header).getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings");
   expect(within(header).getAllByText("hub.orgFallback").length).toBeGreaterThan(0);
+});
+
+
+// ── Providers without support workers (Settings > Services) ────────────────
+
+const hrefsOf = (groups: ReturnType<typeof mdNavGroups>) =>
+  groups.flatMap((g) => g.items.flatMap((i) => [i.href, ...(i.tabs ?? []).map((t) => t.href)]));
+
+it("keeps the full director menu for a provider with support workers", () => {
+  const hrefs = hrefsOf(mdNavGroups(true));
+  for (const href of ["/coordinator/rostering", "/coordinator/live", "/coordinator/verification", "/coordinator/travel", "/payroll", "/md/tags"]) {
+    expect(hrefs).toContain(href);
+  }
+});
+
+it("leaves out rostering, shift checks, travel, payroll and matching without support workers", () => {
+  const groups = mdNavGroups(false);
+  const hrefs = hrefsOf(groups);
+  for (const href of ["/coordinator/rostering", "/coordinator/live", "/coordinator/verification", "/coordinator/travel", "/payroll", "/md/tags"]) {
+    expect(hrefs).not.toContain(href);
+  }
+  // Rostering's place goes to client sessions, and everything else stays.
+  const ops = groups.find((g) => g.label === "Operations & Care")!;
+  expect(ops.items[0]).toMatchObject({ href: "/appointments", label: "Client sessions" });
+  for (const href of ["/hub", "/onboard-participant/active", "/sessions", "/md/staff", "/incidents", "/billing", "/md/financial"]) {
+    expect(hrefs).toContain(href);
+  }
+  // Shift notes keeps its page but loses the one-tab bar.
+  expect(ops.items.find((i) => i.href === "/sessions")?.tabs).toBeUndefined();
 });

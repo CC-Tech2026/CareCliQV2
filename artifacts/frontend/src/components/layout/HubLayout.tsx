@@ -46,6 +46,7 @@ import {
   HeartPulse,
   MailPlus,
   type LucideIcon,
+  CalendarClock,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 
@@ -59,6 +60,7 @@ import {
   type OrganizationBranding,
 } from "@/services/organizationBrandingService";
 import { useOrgQuery } from "@/hooks/useOrgQuery";
+import { useUsesSupportWorkers } from "@/hooks/useUsesSupportWorkers";
 import { PARTICIPANT_COMPLAINTS_KEY } from "@/lib/query-keys";
 import { listParticipantComplaints } from "@/services/participantComplaintsService";
 
@@ -205,7 +207,37 @@ const MD_NAV_GROUPS: readonly { label: string; items: readonly NavItem[] }[] = [
   },
 ];
 
-const NAV_ITEMS = MD_NAV_GROUPS.flatMap((group) => group.items);
+// Support-worker work: rostered shifts, the live board, checking shifts,
+// travel claims, payroll from shift hours and matching workers to people.
+// A practice where clients only see practitioners at appointments turns
+// support workers off in Settings > Services, and these leave the menu.
+const SUPPORT_WORKER_HREFS = new Set([
+  "/coordinator/rostering",
+  "/coordinator/live",
+  "/coordinator/verification",
+  "/coordinator/travel",
+  "/payroll",
+  "/md/tags",
+]);
+const CLIENT_SESSIONS_ITEM: NavItem = { href: "/appointments", label: "Client sessions", icon: CalendarClock };
+
+/** The director's menu for this provider: as above, or without the
+ *  support-worker pages (Rostering's place taken by Client sessions). */
+export function mdNavGroups(usesSupportWorkers: boolean): readonly { label: string; items: readonly NavItem[] }[] {
+  if (usesSupportWorkers) return MD_NAV_GROUPS;
+  return MD_NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.flatMap((item): NavItem[] => {
+      if (item.href === "/coordinator/rostering") return [CLIENT_SESSIONS_ITEM];
+      if (SUPPORT_WORKER_HREFS.has(item.href)) return [];
+      if (!item.tabs) return [item];
+      const tabs = item.tabs.filter((t) => !SUPPORT_WORKER_HREFS.has(t.href));
+      return [{ ...item, tabs: tabs.length > 1 ? tabs : undefined }];
+    }),
+  })).filter((group) => group.items.length > 0);
+}
+
+const NAV_ITEMS = [...MD_NAV_GROUPS.flatMap((group) => group.items), CLIENT_SESSIONS_ITEM];
 
 // Things the director does often, offered first in the header search.
 const MD_QUICK_ACTIONS: readonly QuickAction[] = [
@@ -231,8 +263,8 @@ function isHrefActive(location: string, href: string) {
 
 /** The entry whose tabs include this exact page, if it has tabs. Detail
  *  pages (/sessions/:id) don't get the tab bar; they have their own back links. */
-function workspaceFor(location: string) {
-  for (const group of MD_NAV_GROUPS) {
+function workspaceFor(location: string, groups = MD_NAV_GROUPS) {
+  for (const group of groups) {
     for (const item of group.items) {
       if (item.tabs?.some((t) => t.href === location)) return item;
     }
@@ -300,7 +332,11 @@ export function HubLayout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const isMD = user?.role === "managing_director";
   const calendarWorkspace = ["/md/schedule", "/md/calendar", "/coordinator/rostering", "/coordinator/live", "/coordinator/monitor"].includes(location);
-  const workspace = isMD ? workspaceFor(location) : null;
+  // Without support workers, the menu leaves out the roster and other
+  // support-worker pages (mdNavGroups). Shown in full until the setting loads.
+  const usesSupportWorkers = useUsesSupportWorkers(isMD);
+  const navGroups = useMemo(() => mdNavGroups(usesSupportWorkers), [usesSupportWorkers]);
+  const workspace = isMD ? workspaceFor(location, navGroups) : null;
 
   // Nav badge counts, keyed by href: open participant complaints, from the
   // same cached query as the complaints page, so addressing one updates it.
@@ -667,7 +703,7 @@ export function HubLayout({ children }: { children: React.ReactNode }) {
                 className={`flex items-center gap-0.5 2xl:gap-1 ${prefs?.nav_color ? "rounded-full p-1" : ""}`}
                 style={prefs?.nav_color ? { background: navBackground, boxShadow: "var(--cc-shadow-sm)" } : undefined}
               >
-              {MD_NAV_GROUPS.map((group) => {
+              {navGroups.map((group) => {
                 const hasActiveRoute = group.items.some((item) => isNavItemActive(location, item));
                 const open = activeGroupHover === group.label;
                 // On the plain header the current group is a soft CareCliQ Purple
@@ -737,7 +773,7 @@ export function HubLayout({ children }: { children: React.ReactNode }) {
 
           {isMD && (
             <div className={`mx-2 min-w-0 max-w-md shrink-0 md:flex-1 md:px-2 ${topbarMode ? "xl:mx-0 xl:flex-none xl:px-0 min-[1800px]:w-56" : ""}`}>
-              <ManagementPageSearch groups={MD_NAV_GROUPS} actions={MD_QUICK_ACTIONS} includePeople compactOnDesktop={topbarMode} />
+              <ManagementPageSearch groups={navGroups} actions={MD_QUICK_ACTIONS} includePeople compactOnDesktop={topbarMode} />
             </div>
           )}
 
@@ -875,7 +911,7 @@ export function HubLayout({ children }: { children: React.ReactNode }) {
               </div>
             )}
 
-            {isMD && <ManagementNavigationDrawer groups={MD_NAV_GROUPS} location={location} isActive={href => isHrefActive(location, href)} />}
+            {isMD && <ManagementNavigationDrawer groups={navGroups} location={location} isActive={href => isHrefActive(location, href)} />}
 
           </div>
         </div>
@@ -896,7 +932,7 @@ export function HubLayout({ children }: { children: React.ReactNode }) {
             }}
           >
             <nav className="flex items-center gap-1.5 relative">
-              {MD_NAV_GROUPS.map((group) => {
+              {navGroups.map((group) => {
                 const hasActiveRoute = group.items.some((item) =>
                   isNavItemActive(location, item),
                 );
@@ -995,7 +1031,7 @@ export function HubLayout({ children }: { children: React.ReactNode }) {
             }}
           >
             <nav className="flex items-center gap-1.5 relative">
-              {MD_NAV_GROUPS.map((group) => {
+              {navGroups.map((group) => {
                 const hasActiveRoute = group.items.some((item) =>
                   isNavItemActive(location, item),
                 );
@@ -1118,7 +1154,7 @@ export function HubLayout({ children }: { children: React.ReactNode }) {
                 aria-label="Managing Director workspaces"
                 className={`min-h-0 flex-1 overflow-y-auto scrollbar-none ${sidebarCollapsed ? "space-y-3 px-2 py-4" : "space-y-5 px-3 py-4"}`}
               >
-                {MD_NAV_GROUPS.map((group) => {
+                {navGroups.map((group) => {
                   const isGroupCollapsed = !!collapsedGroups[group.label];
                   return (
                     <div key={group.label}>

@@ -34,6 +34,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { isWorkerMobileShiftDetailPath, workerMobileShiftBackHref } from "@/lib/worker-shift-routes";
 import { useGetUnreadAlerts } from "@workspace/api-client-react";
 import { useOrgQuery } from "@/hooks/useOrgQuery";
+import { useUsesSupportWorkers } from "@/hooks/useUsesSupportWorkers";
 import { getIncidentStats } from "@/services/incidentService";
 import { getOrganizationBranding, type OrganizationBranding } from "@/services/organizationBrandingService";
 import { CareCliQLogo, CareCliQLogoSm } from "@/components/CareCliQLogo";
@@ -243,6 +244,25 @@ const ROLE_BOTTOM_NAV: Record<NavRole, NavItem[]> = {
     { href: "/md/financial",  label: "Financial", icon: DollarSign      },
   ],
 };
+
+// Support-worker pages: the roster and payroll from shift hours. A provider
+// without support workers (Settings > Services) doesn't see them, and its
+// staff list is the team, not "Workers".
+const SUPPORT_WORKER_NAV_HREFS = new Set(["/coordinator/rostering", "/payroll"]);
+
+export function forProvider(items: NavItem[], usesSupportWorkers: boolean): NavItem[] {
+  if (usesSupportWorkers) return items;
+  return items
+    .filter((item) => !SUPPORT_WORKER_NAV_HREFS.has(item.href))
+    .map((item) => (item.href === "/team" && item.label === "Workers" ? { ...item, label: "Team" } : item));
+}
+
+function sectionsForProvider(sections: NavSection[], usesSupportWorkers: boolean): NavSection[] {
+  if (usesSupportWorkers) return sections;
+  return sections
+    .map((section) => ({ ...section, items: forProvider(section.items, false) }))
+    .filter((section) => section.items.length > 0);
+}
 
 function isActive(location: string, href: string) {
   // Legacy route alias: /patients matches /participants
@@ -479,7 +499,8 @@ function SidebarContents({
   const compact = !isDrawer && collapsed;
   const { user } = useAuth();
   const role = (user?.role ?? "support_worker") as NavRole;
-  const baseSections = SECTIONED_NAV[role] ?? SECTIONED_NAV.support_worker;
+  const usesSupportWorkers = useUsesSupportWorkers();
+  const baseSections = sectionsForProvider(SECTIONED_NAV[role] ?? SECTIONED_NAV.support_worker, usesSupportWorkers);
   const { hasCapability, grants: myGrants } = useMyAccessGrants();
   const grantItems = Object.entries(GRANT_NAV_ITEMS)
     .filter(([capability]) => hasCapability(capability))
@@ -744,8 +765,9 @@ export function AppLayout({ children, rightRail }: { children: React.ReactNode; 
   // second click while next-themes synchronises its resolvedTheme value.
   const isDark = prefs?.theme_mode === "dark";
 
-  const navSections   = SECTIONED_NAV[userRole as NavRole]   ?? SECTIONED_NAV.support_worker;
-  const topbarQuicknav = TOPBAR_QUICKNAV[userRole as NavRole] ?? TOPBAR_QUICKNAV.support_worker;
+  const usesSupportWorkers = useUsesSupportWorkers();
+  const navSections   = sectionsForProvider(SECTIONED_NAV[userRole as NavRole] ?? SECTIONED_NAV.support_worker, usesSupportWorkers);
+  const topbarQuicknav = forProvider(TOPBAR_QUICKNAV[userRole as NavRole] ?? TOPBAR_QUICKNAV.support_worker, usesSupportWorkers);
   const pageLabel     = pageLabelForPath(location, translate);
   const isMobile      = useIsMobile();
   const hideWorkerMobileBottomNav =
@@ -1015,7 +1037,7 @@ export function AppLayout({ children, rightRail }: { children: React.ReactNode; 
         className="md:hidden fixed bottom-0 left-0 right-0 z-30 flex items-stretch safe-nav-bottom"
         style={{ borderTop: `1px solid ${BORDER}`, background: "var(--cc-bg)" }}
       >
-        {(ROLE_BOTTOM_NAV[userRole as NavRole] ?? ROLE_BOTTOM_NAV.support_worker).map((item: NavItem) => {
+        {forProvider(ROLE_BOTTOM_NAV[userRole as NavRole] ?? ROLE_BOTTOM_NAV.support_worker, usesSupportWorkers).map((item: NavItem) => {
           const active = isActive(location, item.href);
           const Icon = item.icon;
           const label = bottomNavLabelForHref(item.href, item.label, translate);

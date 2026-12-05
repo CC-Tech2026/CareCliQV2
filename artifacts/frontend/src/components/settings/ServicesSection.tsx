@@ -9,12 +9,15 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Archive, Loader2, Pencil, Plus, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useToast } from "@/hooks/use-toast";
 import { useOrgQuery } from "@/hooks/useOrgQuery";
 import { apiFetch } from "@/lib/api-fetch";
 import {
+  getPracticeAdminSettings,
+  savePracticeAdminSettings,
   DELIVERY_LABEL,
   FUNDING_LABEL,
   SERVICE_LABEL,
@@ -204,6 +207,61 @@ function ServicePanel({
   );
 }
 
+/** Whether this provider has support workers on rostered shifts. Off for a
+ *  practice whose clients only see practitioners at appointments: the roster,
+ *  shift checks, travel claims, payroll and worker matching then leave the
+ *  menus (useUsesSupportWorkers). Director only; can be turned back on. */
+function SupportWorkersCard() {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const setting = useOrgQuery(["practice-admin-setting"], { queryFn: getPracticeAdminSettings, retry: false });
+  const [busy, setBusy] = useState(false);
+  const on = setting.data?.uses_support_workers !== false;
+
+  async function change(next: boolean) {
+    setBusy(true);
+    try {
+      await savePracticeAdminSettings({ uses_support_workers: next });
+      await queryClient.invalidateQueries({
+        predicate: (q) => q.queryKey.includes("practice-admin-setting") || (q.queryKey.includes("appointments") && q.queryKey.includes("setup")),
+      });
+      toast({
+        title: next ? "Support worker features are on" : "Support worker features are off",
+        description: next
+          ? "Rostering, shift checks, travel claims and payroll are back in the menus."
+          : "Rostering, shift checks, travel claims and payroll have left the menus. Client sessions is where bookings happen.",
+      });
+    } catch (err) {
+      toast({ title: "Not saved", description: err instanceof Error ? err.message : undefined, variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <SettingsCard
+      title="Support workers on rostered shifts"
+      description={
+        on
+          ? "On: rostering, shift checks, travel claims, payroll and worker matching are in your menus."
+          : "Off: your clients see practitioners at appointments, so rostering, shift checks, travel claims, payroll and worker matching are hidden. Turn it back on any time."
+      }
+      action={
+        setting.isLoading ? (
+          <Loader2 className="h-4 w-4 animate-spin text-cc-muted" aria-label="Loading" />
+        ) : (
+          <Switch
+            aria-label="Support workers on rostered shifts"
+            checked={on}
+            disabled={busy || setting.isError || setting.data?.can_change === false}
+            onCheckedChange={(next) => void change(next)}
+          />
+        )
+      }
+    />
+  );
+}
+
 export function ServicesSection() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -259,6 +317,7 @@ export function ServicesSection() {
       description="The services your organisation offers. Bookings use this list and fill in each one's usual length, delivery and funding. Add to it whenever you offer something new."
       actions={<Button onClick={() => setPanel({ open: true, editing: null })}><Plus className="h-4 w-4" /> Add a service</Button>}
     >
+      <SupportWorkersCard />
       {query.isLoading ? (
         <SettingsCard><SettingsLoading label="Loading services" /></SettingsCard>
       ) : query.isError ? (
